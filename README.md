@@ -182,7 +182,7 @@ The ball path itself (one insert + one publish per ball) is nowhere near a limit
 
 ## Deploying
 
-**Render (one click, free tier):** Dashboard → New → **Blueprint** → select this repo. [`render.yaml`](render.yaml) creates the web service and a Postgres database. Set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and (optionally) `LLM_API_KEY` when prompted. Free web services sleep after 15 minutes without traffic — point an uptime monitor at `/api/health` every 5 minutes so the demo match is always live (on wake-up the simulator resumes from the stored `seq`).
+**Render (one click, free tier):** Dashboard → New → **Blueprint** → select this repo. [`render.yaml`](render.yaml) creates the web service and a Postgres database. Set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and (optionally) `LLM_API_KEY` when prompted. Free web services sleep after 15 minutes without inbound traffic; the server pings its own public URL (`RENDER_EXTERNAL_URL`, set by Render) every `KEEPALIVE_MIN` (10) minutes, so the demo match stays live without any outside monitor. One always-on service uses ~744 of the 750 free instance-hours a month. If it ever does sleep, the simulator resumes from the stored `seq` on wake-up.
 
 **Supabase instead of Render Postgres** (free, does not expire after 30 days): create a project at supabase.com → **Connect** → copy the **Session pooler** URI (IPv4-reachable from Render) and set it as `DATABASE_URL`. Tables are created automatically on first boot.
 

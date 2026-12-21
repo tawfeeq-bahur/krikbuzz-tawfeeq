@@ -22,8 +22,7 @@ const when = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { weekday: 
 const fmtOv = (o) => (o === null || o === undefined ? '' : ` (${o})`);
 
 function scoreFor(m, team) {
-  const key = team.name.toLowerCase();
-  return m.score.filter((s) => s.inning.toLowerCase().startsWith(key));
+  return m.score.filter((s) => (s.team || '').toLowerCase() === team.name.toLowerCase());
 }
 
 function TeamRow({ m, team }) {

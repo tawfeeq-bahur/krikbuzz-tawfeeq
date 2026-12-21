@@ -14,10 +14,10 @@ export function normaliseMatch(m) {
     const t = info.find((x) => x?.name === name) || {};
     return { name, short: t.shortname || abbreviate(name), img: safeImg(t.img) };
   });
-  const score = (Array.isArray(m.score) ? m.score : []).map((s) => ({
+  const score = assignInnings((Array.isArray(m.score) ? m.score : []).map((s) => ({
     inning: String(s.inning || ''),
     runs: toNum(s.r), wickets: toNum(s.w), overs: toNum(s.o),
-  }));
+  })), teams.map((t) => t.name), String(m.matchType || ''));
   const state = m.matchEnded ? 'result' : m.matchStarted ? 'live' : 'upcoming';
   const gmt = m.dateTimeGMT ? `${String(m.dateTimeGMT).replace(/Z?$/, '')}Z` : null;
   return {
@@ -31,6 +31,25 @@ export function normaliseMatch(m) {
     teams,
     score,
   };
+}
+
+// The API's innings labels are messy: "tamil nadu Inning 1", and the chasing side is
+// sometimes labelled "Tamil Nadu,Andhra Inning 1". Work out which team actually batted.
+export function assignInnings(score, teamNames, matchType) {
+  const lower = teamNames.map((n) => n.toLowerCase());
+  const limited = !/test/i.test(matchType);
+  let prev = null;
+  return score.map((s, i) => {
+    const label = s.inning.replace(/\s+inning\s*\d*\s*$/i, '').trim();
+    const num = Number((s.inning.match(/inning\s*(\d+)/i) || [])[1]) || 1;
+    const part = label.includes(',') ? label.slice(label.lastIndexOf(',') + 1).trim() : label;
+    let idx = lower.findIndex((n) => n === part.toLowerCase());
+    if (idx < 0) idx = lower.findIndex((n) => part.toLowerCase().startsWith(n) || n.startsWith(part.toLowerCase()));
+    if (limited && lower.length === 2 && i === 1 && prev !== null && (idx === prev || idx < 0)) idx = 1 - prev;
+    prev = idx;
+    const team = idx >= 0 ? teamNames[idx] : label;
+    return { ...s, team, inning: `${team} innings${num > 1 || !limited ? ` ${num}` : ''}` };
+  });
 }
 
 const toNum = (v) => (v === undefined || v === null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));

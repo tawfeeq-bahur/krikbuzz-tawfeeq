@@ -21,12 +21,21 @@ describe('real cricket: normalising', () => {
     assert.deepEqual(list.map((m) => m.state), ['live', 'result', 'upcoming']);
     const can = list.find((m) => m.id === 'a1');
     assert.equal(can.format, 'ODI');
-    assert.deepEqual(can.score[1], { inning: 'Uganda Inning 1', runs: 168, wickets: 10, overs: 32.1 });
+    assert.deepEqual(can.score[1], { inning: 'Uganda innings', team: 'Uganda', runs: 168, wickets: 10, overs: 32.1 });
     assert.equal(can.teams[0].img, 'https://h.cricapi.com/img/can.png');
     assert.equal(can.teams[1].img, null, 'non-https images are dropped');
     assert.equal(can.startsAt, '2026-12-21T08:00:00.000Z');
     assert.equal(list[2].teams[0].short, 'UAE');
   });
+});
+
+test('fixes the API\'s messy innings labels', async () => {
+  const { assignInnings } = await import('../src/real/feed.js');
+  const teams = ['Jammu and Kashmir', 'Hyderabad'];
+  const r = assignInnings([{ inning: 'jammu and kashmir Inning 1', runs: 321 }, { inning: 'Jammu and Kashmir,Hyderabad Inning 1', runs: 322 }], teams, 'odi');
+  assert.deepEqual(r.map((x) => x.team), ['Jammu and Kashmir', 'Hyderabad']);
+  const t = assignInnings([{ inning: 'India Inning 1' }, { inning: 'England Inning 1' }, { inning: 'India Inning 2' }], ['India', 'England'], 'test');
+  assert.deepEqual(t.map((x) => x.inning), ['India innings 1', 'England innings 1', 'India innings 2']);
 });
 
 describe('real cricket: API', () => {

@@ -14,6 +14,20 @@ kb.server.listen(cfg.port, () => {
   log.info(`Krikbuzz Live on http://localhost:${cfg.port}  (instance ${cfg.instanceId}, db ${cfg.databaseUrl ? 'postgres' : 'sqlite'}, pubsub ${cfg.redisUrl ? 'redis' : 'memory'}, llm ${kb.llm.stats().enabled ? `${cfg.llm.provider}/${cfg.llm.model}` : 'off (template fallback)'})`);
 });
 
+// Keep-awake for Render's free plan: it sleeps after 15 minutes with no inbound traffic,
+// which would pause the always-live demo match. The app pings its own public URL (that
+// goes out through Render's edge and back in, so it counts as traffic) every
+// KEEPALIVE_MIN minutes. Render sets RENDER_EXTERNAL_URL automatically. KEEPALIVE_MIN=0 turns it off.
+const publicUrl = process.env.KEEPALIVE_URL || process.env.RENDER_EXTERNAL_URL || '';
+const keepMin = Number(process.env.KEEPALIVE_MIN ?? 10);
+if (publicUrl && keepMin > 0) {
+  const ping = () => fetch(`${publicUrl.replace(/\/$/, '')}/api/health`, { signal: AbortSignal.timeout(15_000) })
+    .then((r) => log.debug(`[keepalive] ${r.status}`))
+    .catch((e) => log.warn(`[keepalive] ${e.message}`));
+  setInterval(ping, keepMin * 60_000).unref();
+  log.info(`[keepalive] pinging ${publicUrl}/api/health every ${keepMin} min`);
+}
+
 const shutdown = async (sig) => {
   log.info(`${sig} received, shutting down`);
   setTimeout(() => process.exit(0), 5000).unref();
