@@ -1,0 +1,263 @@
+// HTTP API + WebSocket hub wiring. `createApp(cfg)` is used by index.js and by the tests.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import { openDb } from './db.js';
+import { randomSecret } from './config.js';
+import { createStore } from './store.js';
+import { createPubSub } from './pubsub.js';
+import { createHub } from './hub.js';
+import { createAuth, hashPassword, verifyPassword, publicUser } from './auth.js';
+import { createRateLimiter } from './ratelimit.js';
+import { createMatchService } from './match-service.js';
+import { createLlm } from './ai/llm.js';
+import { createCommentator } from './ai/commentary.js';
+import { createModerator } from './ai/moderation.js';
+import { createAsker } from './ai/ask.js';
+import { createSummariser } from './ai/summary.js';
+import { createPush } from './push.js';
+import { BUCKETS } from './engine/cricket.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+const httpError = (status, error, message, extra = {}) => Object.assign(new Error(message), { status, error, extra });
+const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+export async function createApp(cfg, log = console) {
+  const db = await openDb(cfg);
+  const store = createStore(db);
+  if (!cfg.jwtSecret) cfg.jwtSecret = await store.kvGetOrCreate('jwt_secret', randomSecret);
+  const pubsub = await createPubSub(cfg, log);
+  const limiter = createRateLimiter(pubsub.redis);
+  const llm = createLlm(cfg.llm, log);
+  const publish = (matchId, msg) => pubsub.publish(matchId, msg);
+  const ai = {
+    commentator: createCommentator({ llm, store, publish, log }),
+    moderate: createModerator({ llm, log }),
+    ask: createAsker({ llm, log }),
+    summarise: createSummariser({ llm, log }),
+  };
+  let push = null;
+  try { push = await createPush({ store, cfg, log }); } catch (e) { log.warn('[push] disabled:', e.message); }
+  const auth = createAuth({ store, cfg });
+  await auth.ensureAdmin();
+  const matches = createMatchService({ store, pubsub, cfg, ai, push, log });
+  await matches.init();
+
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', true);
+  app.use(express.json({ limit: '16kb' }));
+  app.use((req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-Instance', cfg.instanceId);
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    next();
+  });
+
+  const api = express.Router();
+  const matchOr404 = (req) => {
+    const m = matches.get(req.params.id);
+    if (!m) throw httpError(404, 'not_found', `No match with id "${req.params.id}"`);
+    return m;
+  };
+
+  // ---------- health
+  api.get('/health', (_req, res) => res.json({ status: 'ok' }));
+  api.get('/health/details', (_req, res) => res.json({
+    status: 'ok', instance: cfg.instanceId, pubsub: pubsub.kind, db: db.dialect, leader: matches.isLeader(), llm: llm.stats(), hub: hub.stats(), uptimeSec: Math.round(process.uptime()),
+  }));
+
+  // ---------- auth
+  api.post('/auth/signup', wrap(async (req, res) => {
+    const ip = req.ip;
+    if (!(await limiter.hit(`signup:${ip}`, 20, 60 * 60_000)).allowed) throw httpError(429, 'rate_limited', 'Too many sign-ups from this network, try later');
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    const name = String(req.body?.name || '').trim().replace(/\s+/g, ' ');
+    if (!EMAIL_RE.test(email) || email.length > 120) throw httpError(400, 'invalid_email', 'Enter a valid email address');
+    if (password.length < 8 || password.length > 128) throw httpError(400, 'weak_password', 'Password must be at least 8 characters');
+    if (name.length < 2 || name.length > 40) throw httpError(400, 'invalid_name', 'Name must be 2-40 characters');
+    if (await store.userByEmail(email)) throw httpError(409, 'email_taken', 'An account with this email already exists');
+    // Role is never taken from the request body: everyone signs up as a fan.
+    const user = await store.createUser({ email, name, passwordHash: await hashPassword(password), role: 'fan' })
+      .catch((e) => { if (/unique|duplicate/i.test(e.message)) throw httpError(409, 'email_taken', 'An account with this email already exists'); throw e; });
+    res.status(201).json({ token: auth.sign(user), user: publicUser(user) });
+  }));
+
+  api.post('/auth/login', wrap(async (req, res) => {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    if (!(await limiter.hit(`login:${req.ip}:${email}`, 10, 60_000)).allowed) throw httpError(429, 'rate_limited', 'Too many attempts, wait a minute');
+    const user = email && (await store.userByEmail(email));
+    if (!user || !(await verifyPassword(password, user.password_hash))) throw httpError(401, 'invalid_credentials', 'Wrong email or password');
+    res.json({ token: auth.sign(user), user: publicUser(user) });
+  }));
+
+  api.get('/auth/me', auth.required, (req, res) => res.json({ user: publicUser(req.user) }));
+
+  // ---------- matches & balls
+  api.get('/matches', (_req, res) => res.json({ matches: matches.list() }));
+  api.get('/matches/:id', wrap(async (req, res) => { matchOr404(req); res.json(await matches.snapshot(req.params.id)); }));
+  api.get('/matches/:id/scorecard', wrap(async (req, res) => { matchOr404(req); const s = await matches.snapshot(req.params.id); res.json({ scorecard: s.scorecard, lastSeq: s.lastSeq }); }));
+  api.get('/matches/:id/balls', wrap(async (req, res) => {
+    matchOr404(req);
+    const since = Math.max(0, Math.floor(Number(req.query.since ?? 0)) || 0);
+    const limit = Math.min(5000, Math.max(1, Number(req.query.limit) || 5000));
+    const balls = await store.ballsSince(req.params.id, since, limit);
+    res.json({ balls, lastSeq: matches.get(req.params.id).state.lastSeq, hasMore: balls.length === limit });
+  }));
+
+  // ---------- predictions
+  api.get('/matches/:id/predictions/open', wrap(async (req, res) => {
+    matchOr404(req);
+    const next = matches.nextOver(req.params.id);
+    res.json({ ...next, buckets: BUCKETS, counts: await store.bucketCounts(req.params.id, next.cycle, next.innings, next.over) });
+  }));
+
+  api.post('/matches/:id/predictions', auth.required, wrap(async (req, res) => {
+    matchOr404(req);
+    const matchId = req.params.id;
+    const innings = Number(req.body?.innings);
+    const over = Number(req.body?.over);
+    const bucket = String(req.body?.bucket ?? '');
+    if (!BUCKETS.includes(bucket)) throw httpError(400, 'invalid_bucket', 'bucket must be one of 0-5, 6-10, 11+');
+    if (!Number.isInteger(innings) || !Number.isInteger(over) || innings < 1 || innings > 2 || over < 0) throw httpError(400, 'invalid_over', 'innings (1-2) and over (0-based) must be integers');
+    const next = matches.nextOver(matchId);
+    const asKey = (i, o) => i * 1000 + o;
+    if (innings !== next.innings || over !== next.over) {
+      if (next.cycle === matches.get(matchId).state.cycle && asKey(innings, over) < asKey(next.innings, next.over)) {
+        throw httpError(423, 'locked', 'That over has already started - predictions are locked', { open: next });
+      }
+      throw httpError(400, 'not_open', `Predictions are open for innings ${next.innings}, over ${next.over} only`, { open: next });
+    }
+    // Belt and braces: the database is the final word on whether the over has started.
+    if (await store.overStarted(matchId, next.cycle, innings, over)) throw httpError(423, 'locked', 'That over has already started - predictions are locked', { open: matches.nextOver(matchId) });
+    const created = await store.createPrediction({ matchId, userId: req.user.id, cycle: next.cycle, innings, over, bucket });
+    if (!created) throw httpError(409, 'duplicate', 'You already predicted this over');
+    const counts = await store.bucketCounts(matchId, next.cycle, innings, over);
+    publish(matchId, { type: 'poll', matchId, cycle: next.cycle, innings, over, counts }).catch(() => {});
+    res.status(201).json({ prediction: { matchId, cycle: next.cycle, innings, over, bucket, status: 'open' }, counts });
+  }));
+
+  api.get('/matches/:id/predictions/me', auth.required, wrap(async (req, res) => {
+    matchOr404(req);
+    const rows = await store.userPredictions(req.params.id, req.user.id);
+    res.json({
+      predictions: rows.map((p) => ({ cycle: p.cycle, innings: p.innings, over: p.over_no, bucket: p.bucket, status: p.status, points: p.points, actualRuns: p.actual_runs })),
+      me: await store.userRank(req.params.id, req.user.id),
+    });
+  }));
+
+  api.get('/matches/:id/leaderboard', auth.optional, wrap(async (req, res) => {
+    matchOr404(req);
+    const leaderboard = await matches.leaderboard(req.params.id, Math.min(100, Number(req.query.limit) || 20));
+    res.json({ leaderboard, me: req.user ? await store.userRank(req.params.id, req.user.id) : null });
+  }));
+
+  // ---------- chat
+  api.get('/matches/:id/chat', wrap(async (req, res) => {
+    matchOr404(req);
+    res.json({ messages: await store.recentChat(req.params.id, Math.min(100, Number(req.query.limit) || 50)) });
+  }));
+
+  api.post('/matches/:id/chat', auth.required, wrap(async (req, res) => {
+    matchOr404(req);
+    const text = String(req.body?.text ?? '').replace(/\s+/g, ' ').trim();
+    if (!text) throw httpError(400, 'empty', 'Message cannot be empty');
+    if (text.length > cfg.chat.maxLen) throw httpError(400, 'too_long', `Keep it under ${cfg.chat.maxLen} characters`);
+    const rl = await limiter.hit(`chat:${req.params.id}:${req.user.id}`, cfg.chat.limit, cfg.chat.windowMs);
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', Math.ceil(rl.retryAfterMs / 1000));
+      throw httpError(429, 'rate_limited', `Slow down - max ${cfg.chat.limit} messages every ${cfg.chat.windowMs / 1000} seconds`, { retryAfterMs: rl.retryAfterMs });
+    }
+    const verdict = await ai.moderate(text);
+    if (!verdict.allowed) throw httpError(422, 'blocked', `Message blocked: ${verdict.reason}`, { reason: verdict.reason });
+    const message = { matchId: req.params.id, userId: Number(req.user.id), name: req.user.name, text, ts: Date.now() };
+    message.id = await store.insertChat({ ...message, userName: req.user.name });
+    await publish(req.params.id, { type: 'chat', matchId: req.params.id, message });
+    res.status(201).json({ message });
+  }));
+
+  // ---------- ask the match
+  api.post('/matches/:id/ask', auth.optional, wrap(async (req, res) => {
+    matchOr404(req);
+    const question = String(req.body?.question ?? '').trim();
+    if (question.length < 2) throw httpError(400, 'empty', 'Ask a question about the match');
+    if (question.length > 300) throw httpError(400, 'too_long', 'Keep the question under 300 characters');
+    const who = req.user ? `u${req.user.id}` : `ip${req.ip}`;
+    const rl = await limiter.hit(`ask:${who}`, cfg.ask.limit, cfg.ask.windowMs);
+    if (!rl.allowed) throw httpError(429, 'rate_limited', 'Too many questions, try again in a moment');
+    const facts = await matches.factsFor(req.params.id);
+    const result = await ai.ask(question, facts);
+    res.json({ answer: result.answer, source: result.source, grounded: result.grounded, asOf: { overs: facts.innings[facts.innings.length - 1]?.overs, innings: facts.match.currentInnings } });
+  }));
+
+  // ---------- admin
+  api.post('/matches/:id/simulate', ...auth.role('admin'), wrap(async (req, res) => {
+    matchOr404(req);
+    res.json(await matches.control(req.params.id, req.body || {}));
+  }));
+  api.get('/admin/stats', ...auth.role('admin'), (_req, res) => res.json({ hub: hub.stats(), llm: llm.stats(), viewers: hub.viewers(), leader: matches.isLeader(), instance: cfg.instanceId }));
+
+  // ---------- push (bonus)
+  api.get('/push/key', (_req, res) => (push ? res.json({ publicKey: push.publicKey }) : res.status(503).json({ error: 'push_disabled' })));
+  api.post('/matches/:id/push', auth.optional, wrap(async (req, res) => {
+    matchOr404(req);
+    if (!push) throw httpError(503, 'push_disabled', 'Push is not configured');
+    try { await push.subscribe(req.params.id, req.user?.id, req.body?.subscription); } catch { throw httpError(400, 'invalid_subscription', 'Invalid push subscription'); }
+    res.status(201).json({ ok: true });
+  }));
+  api.post('/push/unsubscribe', wrap(async (req, res) => { if (push && req.body?.endpoint) await push.unsubscribe(String(req.body.endpoint)); res.json({ ok: true }); }));
+
+  api.use((_req, res) => res.status(404).json({ error: 'not_found', message: 'No such endpoint' }));
+  app.use('/api', api);
+
+  // ---------- web client (built by `npm run build`)
+  const webDist = cfg.webDist || path.resolve(__dirname, '../../web/dist');
+  if (fs.existsSync(path.join(webDist, 'index.html'))) {
+    app.use(express.static(webDist, {
+      index: false,
+      setHeaders: (res, file) => {
+        if (/[\\/]assets[\\/]/.test(file)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        else res.setHeader('Cache-Control', 'no-cache');
+      },
+    }));
+    app.get(/^\/(?!api|ws).*/, (_req, res) => res.setHeader('Cache-Control', 'no-cache').sendFile(path.join(webDist, 'index.html')));
+  } else {
+    app.get('/', (_req, res) => res.type('text').send('Krikbuzz Live API is running. Build the web app with `npm run build`.'));
+  }
+
+  // ---------- errors
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, _req, res, _next) => {
+    if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad_json', message: 'Body must be valid JSON' });
+    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'too_large', message: 'Request body too large' });
+    const status = err.status || 500;
+    if (status >= 500) log.error('[api]', err);
+    res.status(status).json({ error: err.error || 'server_error', message: status >= 500 ? 'Something went wrong' : err.message, ...(err.extra || {}) });
+  });
+
+  const server = http.createServer(app);
+  server.keepAliveTimeout = 65_000;
+  const hub = createHub({ server, store, pubsub, cfg, log });
+  for (const m of matches.list()) await hub.warm(m.id);
+
+  return {
+    app, server, store, matches, hub, llm, cfg,
+    async close(opts) {
+      await matches.stop(opts);
+      hub.close();
+      await new Promise((r) => server.close(() => r()));
+      await pubsub.close();
+      await db.close();
+    },
+  };
+}
