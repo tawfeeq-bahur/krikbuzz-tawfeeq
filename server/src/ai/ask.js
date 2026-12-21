@@ -196,8 +196,8 @@ function playerAnswer(q, f) {
   const bowl = allBowlers(f).filter((b) => b.name === name);
   if (!bat.length && !bowl.length) return `${name} hasn't batted or bowled in this match yet.`;
   const parts = [];
-  if (bat.length) parts.push(`batting: ${bat.map((b) => `${b.runs} off ${b.balls} (${b.fours} fours, ${b.sixes} sixes, strike rate ${b.strikeRate}), ${b.status}`).join('; ')}`);
-  if (bowl.length) parts.push(`bowling: ${bowl.map((b) => `${b.wickets}/${b.runs} in ${b.overs} overs, economy ${b.economy}`).join('; ')}`);
+  if (bat.length) parts.push(`with the bat ${bat.map((b) => `${b.runs} off ${b.balls} (${b.fours} fours, ${b.sixes} sixes, strike rate ${b.strikeRate}), ${b.status === 'not out' ? 'not out' : `out (${b.status})`}`).join('; ')}`);
+  if (bowl.length) parts.push(`with the ball ${bowl.map((b) => `${b.wickets}/${b.runs} in ${b.overs} overs, economy ${b.economy}`).join('; ')}`);
   return `${name} - ${parts.join('. ')}.`;
 }
 

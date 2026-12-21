@@ -69,7 +69,7 @@ export function createLlm(llm, log = console) {
       const body = {
         model,
         temperature,
-        max_tokens: reasoning ? maxTokens + 700 : maxTokens,
+        max_tokens: reasoning ? maxTokens + 300 : maxTokens,
         messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
       };
       if (reasoning && !noReasoningParam) body.reasoning_effort = /qwen3/i.test(model) ? 'none' : 'low';
