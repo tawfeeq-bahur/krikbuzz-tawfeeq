@@ -11,10 +11,17 @@ export function createLlm(llm, log = console) {
   let last = Date.now();
   let failures = 0;
   let cooldownUntil = 0;
-  const stats = { calls: 0, ok: 0, failed: 0, throttled: 0 };
+  const stats = { calls: 0, ok: 0, failed: 0, throttled: 0, lastError: null };
   const base = String(llm.baseUrl || '').replace(/\/$/, '');
   let model = llm.model;
   let resolving = null;
+  let noReasoningParam = false;
+  const post = (body, timeoutMs) => fetch(`${base}/chat/completions`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${llm.apiKey}` },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
 
   // Ask the provider which models this key can use and pick the first preferred one.
   // Runs once at start (unless LLM_MODEL pins a model) and again if the model disappears.
@@ -56,17 +63,22 @@ export function createLlm(llm, log = console) {
     stats.calls++;
     await ready;
     try {
-      const res = await fetch(`${base}/chat/completions`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${llm.apiKey}` },
-        body: JSON.stringify({
-          model,
-          temperature,
-          max_tokens: maxTokens,
-          messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
-        }),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+      // Reasoning models (gpt-oss, qwen3, r1...) think before answering: keep that short
+      // and give them room, or the whole token budget goes on thinking and the reply is empty.
+      const reasoning = /gpt-oss|qwen3|deepseek-r1|reason|thinking|o\d-mini/i.test(model);
+      const body = {
+        model,
+        temperature,
+        max_tokens: reasoning ? maxTokens + 700 : maxTokens,
+        messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+      };
+      if (reasoning && !noReasoningParam) body.reasoning_effort = /qwen3/i.test(model) ? 'none' : 'low';
+      let res = await post(body, timeoutMs);
+      if (res.status === 400 && body.reasoning_effort) {
+        const t = await res.text();
+        if (/reasoning/i.test(t)) { noReasoningParam = true; delete body.reasoning_effort; res = await post(body, timeoutMs); }
+        else res = new Response(t, { status: 400 });
+      }
       if (res.status === 429) {
         cooldownUntil = Date.now() + 20_000;
         throw new Error('rate limited (429)');
@@ -87,6 +99,7 @@ export function createLlm(llm, log = console) {
       return text;
     } catch (e) {
       stats.failed++;
+      stats.lastError = String(e.name === 'TimeoutError' ? 'timeout' : e.message).replace(/(sk|gsk|AIza)[\w-]{6,}/g, '[key]').slice(0, 160);
       failures++;
       if (failures >= 5) cooldownUntil = Date.now() + 30_000; // circuit breaker
       log.warn(`[llm] ${e.name === 'TimeoutError' ? 'timeout' : e.message}`);
