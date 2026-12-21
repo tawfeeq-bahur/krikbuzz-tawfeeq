@@ -19,6 +19,8 @@ import { createAsker } from './ai/ask.js';
 import { createSummariser } from './ai/summary.js';
 import { createPush } from './push.js';
 import { BUCKETS } from './engine/cricket.js';
+import { createRealFeed } from './real/feed.js';
+import { createRealAsker } from './real/ask.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -42,6 +44,8 @@ export async function createApp(cfg, log = console) {
   };
   let push = null;
   try { push = await createPush({ store, cfg, log }); } catch (e) { log.warn('[push] disabled:', e.message); }
+  const real = createRealFeed({ store, cfg, log, fetchImpl: cfg.cricketFetch || fetch });
+  const realAsk = createRealAsker({ llm, log });
   const auth = createAuth({ store, cfg });
   await auth.ensureAdmin();
   const matches = createMatchService({ store, pubsub, cfg, ai, push, log });
@@ -206,6 +210,24 @@ export async function createApp(cfg, log = console) {
     res.json(await matches.control(req.params.id, req.body || {}));
   }));
   api.get('/admin/stats', ...auth.role('admin'), (_req, res) => res.json({ hub: hub.stats(), llm: llm.stats(), viewers: hub.viewers(), leader: matches.isLeader(), instance: cfg.instanceId }));
+
+  // ---------- real cricket (official scores from CricketData.org)
+  api.get('/real/matches', wrap(async (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=30');
+    res.json(await real.current());
+  }));
+  api.post('/real/refresh', ...auth.role('admin'), wrap(async (_req, res) => res.json(await real.current({ force: true }))));
+  api.post('/real/:id/ask', auth.optional, wrap(async (req, res) => {
+    const m = await real.get(String(req.params.id));
+    if (!m) throw httpError(404, 'not_found', 'That match is not in the current list');
+    const question = String(req.body?.question ?? '').trim();
+    if (question.length < 2) throw httpError(400, 'empty', 'Ask a question about the match');
+    if (question.length > 300) throw httpError(400, 'too_long', 'Keep the question under 300 characters');
+    const who = req.user ? `u${req.user.id}` : `ip${req.ip}`;
+    const rl = await limiter.hit(`ask:${who}`, cfg.ask.limit, cfg.ask.windowMs);
+    if (!rl.allowed) throw httpError(429, 'rate_limited', 'Too many questions, try again in a moment');
+    res.json(await realAsk(question, m));
+  }));
 
   // ---------- push (bonus)
   api.get('/push/key', (_req, res) => (push ? res.json({ publicKey: push.publicKey }) : res.status(503).json({ error: 'push_disabled' })));

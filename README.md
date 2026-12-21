@@ -78,6 +78,9 @@ All JSON. Auth is `Authorization: Bearer <token>`.
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/health` | `{ "status": "ok" }` |
+| GET | `/api/real/matches` | Real cricket: live / recent / upcoming matches with official scores (CricketData.org), cached server-side |
+| POST | `/api/real/:id/ask` | `{question}` → `{answer, source}`, answered only from that match's official score data |
+| POST | `/api/real/refresh` | admin: force a refresh of the real-match list |
 | POST | `/api/auth/signup` | `{email,password,name}` → `201 { token, user }` |
 | POST | `/api/auth/login` | `{email,password}` → `{ token, user }` |
 | GET | `/api/auth/me` | current user |
@@ -180,6 +183,10 @@ The ball path itself (one insert + one publish per ball) is nowhere near a limit
 ## Deploying
 
 **Render (one click, free tier):** Dashboard → New → **Blueprint** → select this repo. [`render.yaml`](render.yaml) creates the web service and a Postgres database. Set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and (optionally) `LLM_API_KEY` when prompted. Free web services sleep after 15 minutes without traffic — point an uptime monitor at `/api/health` every 5 minutes so the demo match is always live (on wake-up the simulator resumes from the stored `seq`).
+
+**Supabase instead of Render Postgres** (free, does not expire after 30 days): create a project at supabase.com → **Connect** → copy the **Session pooler** URI (IPv4-reachable from Render) and set it as `DATABASE_URL`. Tables are created automatically on first boot.
+
+**Real cricket:** sign up free at cricketdata.org, copy the API key and set `CRICKET_API_KEY`. The server fetches `/currentMatches` at most every `CRICKET_REFRESH_MIN` (15) minutes, stores it in the database and shares it with every fan, so the free 100-calls-a-day quota is never exceeded. The always-on `demo` match stays simulated: the realtime contract needs a ball at least every 3 seconds, forever, which no real match can give.
 
 **Docker:** `docker build -t krikbuzz . && docker run -p 8080:8080 krikbuzz`
 

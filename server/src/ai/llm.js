@@ -12,6 +12,32 @@ export function createLlm(llm, log = console) {
   let failures = 0;
   let cooldownUntil = 0;
   const stats = { calls: 0, ok: 0, failed: 0, throttled: 0 };
+  const base = String(llm.baseUrl || '').replace(/\/$/, '');
+  let model = llm.model;
+  let resolving = null;
+
+  // Ask the provider which models this key can use and pick the first preferred one.
+  // Runs once at start (unless LLM_MODEL pins a model) and again if the model disappears.
+  async function resolveModel(reason) {
+    if (resolving) return resolving;
+    resolving = (async () => {
+      try {
+        const res = await fetch(`${base}/models`, { headers: { authorization: `Bearer ${llm.apiKey}` }, signal: AbortSignal.timeout(8000) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const ids = ((await res.json())?.data || []).map((m) => String(m.id).replace(/^models\//, ''));
+        const usable = ids.filter((id) => !/whisper|tts|guard|embed|vision|audio|transcri|image|moderation|prompt-guard|compound|playai|orpheus/i.test(id));
+        const pick = (llm.prefer || []).find((id) => usable.includes(id)) || usable[0];
+        if (pick && pick !== model) log.info?.(`[llm] using model ${pick}${reason ? ` (${reason})` : ''}`);
+        if (pick) model = pick;
+      } catch (e) {
+        log.warn(`[llm] could not list models: ${e.message}`);
+      } finally {
+        setTimeout(() => { resolving = null; }, 60_000).unref?.(); // at most one lookup a minute
+      }
+    })();
+    return resolving;
+  }
+  const ready = enabled && !llm.pinned && typeof fetch === 'function' ? resolveModel('auto') : Promise.resolve();
 
   function take(priority) {
     const now = Date.now();
@@ -28,12 +54,13 @@ export function createLlm(llm, log = console) {
     if (Date.now() < cooldownUntil) { stats.throttled++; return null; }
     if (!take(priority)) { stats.throttled++; return null; }
     stats.calls++;
+    await ready;
     try {
-      const res = await fetch(`${llm.baseUrl.replace(/\/$/, '')}/chat/completions`, {
+      const res = await fetch(`${base}/chat/completions`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${llm.apiKey}` },
         body: JSON.stringify({
-          model: llm.model,
+          model,
           temperature,
           max_tokens: maxTokens,
           messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
@@ -44,9 +71,16 @@ export function createLlm(llm, log = console) {
         cooldownUntil = Date.now() + 20_000;
         throw new Error('rate limited (429)');
       }
-      if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      if (!res.ok) {
+        const body = (await res.text()).slice(0, 200);
+        if (res.status === 404 || /model_not_found|decommissioned|does not exist/i.test(body)) {
+          resolveModel(`${model} unavailable`);
+        }
+        throw new Error(`HTTP ${res.status}: ${body}`);
+      }
       const data = await res.json();
-      const text = data?.choices?.[0]?.message?.content?.trim();
+      // Reasoning models may wrap their thinking in <think> tags - never show that to fans.
+      const text = data?.choices?.[0]?.message?.content?.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
       if (!text) throw new Error('empty completion');
       stats.ok++;
       failures = 0;
@@ -60,7 +94,11 @@ export function createLlm(llm, log = console) {
     }
   }
 
-  return { enabled, provider: llm.provider, model: llm.model, chat, stats: () => ({ enabled, provider: llm.provider, model: llm.model, ...stats }) };
+  return {
+    enabled, provider: llm.provider, chat, ready,
+    get model() { return model; },
+    stats: () => ({ enabled, provider: llm.provider, model, ...stats }),
+  };
 }
 
 /** Pull the first JSON object out of a model reply (models love code fences). */

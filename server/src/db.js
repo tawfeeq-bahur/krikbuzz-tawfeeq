@@ -124,11 +124,19 @@ async function openPostgres(url) {
   const pg = (await import('pg')).default;
   pg.types.setTypeParser(20, (v) => Number(v)); // int8 -> number
   pg.types.setTypeParser(1700, (v) => Number(v)); // numeric -> number
+  // Works with any Postgres: Render, Neon, or Supabase (use Supabase's pooler URL - it is
+  // IPv4-reachable; every query here is a single statement, so the transaction pooler on
+  // :6543 is fine too). Keep the pool small: free Postgres plans cap connections.
+  const local = /@(localhost|127\.0\.0\.1|\[::1\])(:|\/)/.test(url) || /sslmode=disable/.test(url);
   const pool = new pg.Pool({
-    connectionString: url,
-    max: 10,
-    ssl: /localhost|127\.0\.0\.1/.test(url) ? false : { rejectUnauthorized: false },
+    connectionString: url.replace(/([?&])sslmode=[^&]*&?/, '$1').replace(/[?&]$/, ''),
+    max: Number(process.env.PG_POOL_MAX || 5),
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
+    keepAlive: true,
+    ssl: local ? false : { rejectUnauthorized: false },
   });
+  pool.on('error', (e) => console.warn('[db] idle client error:', e.message)); // never crash on a dropped pooler connection
   const tr = (sql) => { let i = 0; return sql.replace(/\?/g, () => `$${++i}`); };
   return {
     dialect: 'pg',

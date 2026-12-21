@@ -55,6 +55,7 @@ function HeroInner({ match, live, balls, event, paused, heroRef, compact = false
       <Burst event={event} />
       <h2 id="score-heading" className="sr-only">Live score</h2>
       <div className="hero__meta">
+        <span className="sim-tag" title="Fictional teams, simulated ball by ball">Simulated</span>
         <span>{match.title}</span>
         <span className="dot-sep" aria-hidden="true" />
         <span>Match {live.cycle}</span>

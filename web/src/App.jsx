@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Radio, ClipboardList, Target, MessagesSquare, Bot, Sun, Moon, Bell, BellOff, Users, WifiOff, LogOut, User, CloudOff, RefreshCw } from 'lucide-react';
+import { Globe2, FlaskConical, Radio, ClipboardList, Target, MessagesSquare, Bot, Sun, Moon, Bell, BellOff, Users, WifiOff, LogOut, User, CloudOff, RefreshCw } from 'lucide-react';
 import { useMatch } from './hooks/useMatch.js';
 import { useAuth } from './hooks/useAuth.jsx';
 import { api } from './api.js';
@@ -11,6 +11,7 @@ import Chat from './components/Chat.jsx';
 import Ask from './components/Ask.jsx';
 import AuthDialog from './components/AuthDialog.jsx';
 import AdminPanel from './components/AdminPanel.jsx';
+import RealMatches from './components/RealMatches.jsx';
 import { Logo, Avatar, useToast } from './components/ui.jsx';
 
 const MATCH_ID = new URLSearchParams(location.search).get('match') || 'demo';
@@ -73,12 +74,25 @@ function usePush(matchId) {
   return { supported, on, toggle };
 }
 
+function useView() {
+  const read = () => (location.hash === '#real' ? 'real' : 'demo');
+  const [view, setView] = useState(read);
+  useEffect(() => {
+    const on = () => setView(read());
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  const go = (v) => { history.replaceState(null, '', v === 'real' ? '#real' : location.pathname + location.search); setView(v); window.scrollTo({ top: 0 }); };
+  return [view, go];
+}
+
 export default function App() {
   const toast = useToast();
   const { user, openAuth, logout } = useAuth();
   const [theme, toggleTheme] = useTheme();
   const isDesktop = useMedia('(min-width: 1080px)');
   const [tab, setTab] = useState('live');
+  const [view, setView] = useView();
   const [sideTab, setSideTab] = useState('predict');
   const [overTick, setOverTick] = useState(0);
   const [menu, setMenu] = useState(false);
@@ -170,7 +184,7 @@ export default function App() {
             <Logo />
             <span className="brand__name">Krik<b>buzz</b></span>
           </a>
-          {cur && (
+          {cur && view === 'demo' && (
             <span className={`mini-score ${!heroVisible ? 'is-visible' : ''}`} aria-hidden={heroVisible}>
               {teams[cur.battingTeam]?.code} <span className="num">{cur.runs}/{cur.wickets}</span>
               <span className="num" style={{ color: 'var(--text-3)', fontWeight: 600, fontSize: 12 }}>({cur.overs})</span>
@@ -213,7 +227,14 @@ export default function App() {
           </div>
         )}
 
-        {isDesktop ? (
+        <div className="view-switch" role="group" aria-label="Choose view">
+          <button aria-pressed={view === 'demo'} onClick={() => setView('demo')}><FlaskConical size={15} aria-hidden="true" />Live demo<span className="sim-tag">Simulated</span></button>
+          <button aria-pressed={view === 'real'} onClick={() => setView('real')}><Globe2 size={15} aria-hidden="true" />Real cricket</button>
+        </div>
+
+        {view === 'real' ? (
+          <RealMatches />
+        ) : isDesktop ? (
           <div className="grid">
             <div className="col">{hero}{scorecard}{admin}</div>
             <div className="col">{feed}</div>
@@ -248,10 +269,10 @@ export default function App() {
             </div>
           </div>
         )}
-        <footer className="footer">Krikbuzz Live · fictional teams, simulated ball-by-ball · AI answers only from match data</footer>
+        <footer className="footer">{view === 'real' ? 'Real cricket: official scores from CricketData.org · AI answers only from that data' : 'Live demo: fictional teams, simulated ball by ball for the always-on match · AI answers only from match data'}</footer>
       </main>
 
-      {!isDesktop && (
+      {!isDesktop && view === 'demo' && (
         <nav className="bottom-nav" aria-label="Sections">
           {MOBILE_TABS.map((t) => (
             <button key={t.id} aria-current={tab === t.id ? 'page' : undefined} onClick={() => { setTab(t.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>

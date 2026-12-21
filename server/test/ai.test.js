@@ -32,9 +32,9 @@ const quiet = { info() {}, warn() {}, error() {}, debug() {} };
 let llm;
 before(async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  llm = createLlm({ apiKey: 'test', baseUrl: `http://127.0.0.1:${server.address().port}/v1`, model: 'fake', timeoutMs: 500, rpm: 1000 }, quiet);
+  llm = createLlm({ apiKey: 'test', baseUrl: `http://127.0.0.1:${server.address().port}/v1`, model: 'fake', pinned: true, timeoutMs: 500, rpm: 1000 }, quiet);
 });
-after(() => server.close());
+after(() => { server.closeAllConnections(); server.close(); });
 
 const meta = { ...DEMO_MATCH, oversPerInnings: 5 };
 function sampleBall() {
@@ -130,5 +130,35 @@ describe('innings summary (G2)', () => {
     const r = await createSummariser({ llm, log: quiet })(inn, null);
     assert.equal(r.source, 'template');
     assert.equal(r.highlights.length, 3);
+  });
+});
+
+describe('model selection', () => {
+  test('picks a preferred model the key can use, and swaps when a model is retired', async () => {
+    const asked = [];
+    const srv = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', (c) => { body += c; });
+      req.on('end', () => {
+        res.setHeader('content-type', 'application/json');
+        if (req.url.endsWith('/models')) return res.end(JSON.stringify({ data: [{ id: 'whisper-large-v3' }, { id: 'new-model' }, { id: 'other' }] }));
+        const m = JSON.parse(body).model;
+        asked.push(m);
+        if (m !== 'new-model') { res.writeHead(404); return res.end(JSON.stringify({ error: { code: 'model_not_found' } })); }
+        res.end(JSON.stringify({ choices: [{ message: { content: '<think>hmm</think>Hello' } }] }));
+      });
+    });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${srv.address().port}/v1`;
+    try {
+      const auto = createLlm({ apiKey: 'k', baseUrl: base, model: 'retired', prefer: ['retired', 'new-model'], timeoutMs: 500, rpm: 100 }, quiet);
+      assert.equal(await auto.chat({ system: 's', user: 'u' }), 'Hello', 'resolved at start, think tags stripped');
+      assert.equal(auto.model, 'new-model');
+
+      const pinned = createLlm({ apiKey: 'k', baseUrl: base, model: 'retired', pinned: true, prefer: ['new-model'], timeoutMs: 500, rpm: 100 }, quiet);
+      assert.equal(await pinned.chat({ system: 's', user: 'u' }), null, 'first call hits the retired model');
+      await new Promise((r) => setTimeout(r, 50));
+      assert.equal(await pinned.chat({ system: 's', user: 'u' }), 'Hello', 'then it switches to an available one');
+    } finally { srv.closeAllConnections(); srv.close(); }
   });
 });

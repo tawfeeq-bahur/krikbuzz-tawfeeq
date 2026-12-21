@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { X, AlertCircle, Loader2 } from 'lucide-react';
+import { X, AlertCircle, Loader2, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { Logo, useToast } from './ui.jsx';
 
@@ -9,6 +9,7 @@ export default function AuthDialog() {
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showPw, setShowPw] = useState(false);
   const ref = useRef(null);
   const lastFocus = useRef(null);
   const isSignup = dialog === 'signup';
@@ -37,6 +38,10 @@ export default function AuthDialog() {
 
   async function submit(e) {
     e.preventDefault();
+    const email = form.email.trim();
+    if (isSignup && form.name.trim().length < 2) return setError('Enter a display name (2-40 characters)');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setError('Enter a valid email address');
+    if (form.password.length < 8) return setError(isSignup ? 'Password must be at least 8 characters' : 'Enter your password');
     setBusy(true);
     setError('');
     try {
@@ -69,7 +74,12 @@ export default function AuthDialog() {
             <input className="input" type="email" value={form.email} onChange={set('email')} autoComplete="email" required placeholder="you@example.com" inputMode="email" />
           </label>
           <label className="label">Password
-            <input className="input" type="password" value={form.password} onChange={set('password')} autoComplete={isSignup ? 'new-password' : 'current-password'} required minLength={8} placeholder={isSignup ? 'At least 8 characters' : ''} />
+            <span className="pw-wrap">
+              <input className="input" type={showPw ? 'text' : 'password'} value={form.password} onChange={set('password')} autoComplete={isSignup ? 'new-password' : 'current-password'} required minLength={8} maxLength={128} placeholder={isSignup ? 'At least 8 characters' : ''} />
+              <button type="button" className="pw-toggle" onClick={() => setShowPw((v) => !v)} aria-label={showPw ? 'Hide password' : 'Show password'} aria-pressed={showPw}>
+                {showPw ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+              </button>
+            </span>
           </label>
           <button className="btn btn--primary btn--block" type="submit" disabled={busy} style={{ height: 46, marginTop: 4 }}>
             {busy && <Loader2 size={16} className="spin" aria-hidden="true" />}{isSignup ? 'Create account' : 'Sign in'}

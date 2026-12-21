@@ -35,6 +35,14 @@ export function loadConfig(overrides = {}) {
       // Requests per minute budget shared by commentary, moderation, ask and summaries.
       rpm: num(env.LLM_RPM, 28),
     },
+    // Real cricket (CricketData.org / cricapi). Free key = 100 calls a day, so the server
+    // refreshes at most every CRICKET_REFRESH_MIN minutes and shares one cached copy.
+    cricket: {
+      apiKey: env.CRICKET_API_KEY || env.CRICAPI_KEY || '',
+      baseUrl: env.CRICKET_API_BASE || 'https://api.cricapi.com/v1',
+      refreshMs: num(env.CRICKET_REFRESH_MIN, 15) * 60_000,
+      timeoutMs: num(env.CRICKET_TIMEOUT_MS, 8000),
+    },
     chat: { limit: num(env.CHAT_LIMIT, 5), windowMs: num(env.CHAT_WINDOW_MS, 10_000), maxLen: 280 },
     ask: { limit: num(env.ASK_LIMIT, 8), windowMs: num(env.ASK_WINDOW_MS, 60_000) },
     replayBuffer: num(env.REPLAY_BUFFER, 1000),
@@ -53,10 +61,12 @@ export function loadConfig(overrides = {}) {
 // Pick sensible defaults per provider so only LLM_API_KEY (+ LLM_PROVIDER) is needed.
 function resolveLlm(llm) {
   const presets = {
-    groq: { baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.1-8b-instant' },
-    gemini: { baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.0-flash' },
-    openrouter: { baseUrl: 'https://openrouter.ai/api/v1', model: 'meta-llama/llama-3.1-8b-instruct' },
-    openai: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+    // `prefer` is tried in order against the provider's live /models list, so a retired
+    // model id never takes the AI down (Groq retires models every few months).
+    groq: { baseUrl: 'https://api.groq.com/openai/v1', prefer: ['llama-3.3-70b-versatile', 'meta-llama/llama-4-scout-17b-16e-instruct', 'llama-3.1-8b-instant', 'openai/gpt-oss-20b', 'qwen/qwen3-32b'] },
+    gemini: { baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', prefer: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'] },
+    openrouter: { baseUrl: 'https://openrouter.ai/api/v1', prefer: ['meta-llama/llama-3.3-70b-instruct:free', 'meta-llama/llama-3.3-70b-instruct', 'openai/gpt-4o-mini'] },
+    openai: { baseUrl: 'https://api.openai.com/v1', prefer: ['gpt-4o-mini', 'gpt-4.1-mini'] },
   };
   let provider = llm.provider.toLowerCase();
   if (!provider && llm.apiKey) {
@@ -66,5 +76,6 @@ function resolveLlm(llm) {
     else provider = 'openai';
   }
   const p = presets[provider] || {};
-  return { ...llm, provider, baseUrl: llm.baseUrl || p.baseUrl || '', model: llm.model || p.model || '' };
+  const prefer = p.prefer || [];
+  return { ...llm, provider, baseUrl: llm.baseUrl || p.baseUrl || '', model: llm.model || prefer[0] || '', prefer, pinned: !!llm.model };
 }
