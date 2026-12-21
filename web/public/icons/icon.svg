@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#141d33"/>
+      <stop offset="1" stop-color="#05080f"/>
+    </linearGradient>
+    <radialGradient id="ball" cx="0.36" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#ff9a5c"/>
+      <stop offset="0.5" stop-color="#ff4d1f"/>
+      <stop offset="1" stop-color="#a81f06"/>
+    </radialGradient>
+    <clipPath id="c"><circle cx="292" cy="256" r="150"/></clipPath>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <g stroke="#c8ff3d" stroke-linecap="round">
+    <path d="M70 196 H150" stroke-width="22"/>
+    <path d="M46 256 H128" stroke-width="22" opacity=".8"/>
+    <path d="M82 316 H150" stroke-width="22" opacity=".6"/>
+  </g>
+  <circle cx="292" cy="256" r="150" fill="url(#ball)"/>
+  <g clip-path="url(#c)" fill="none" stroke="#fff5ec" stroke-linecap="round">
+    <path d="M196 120 C 270 200, 314 312, 388 392" stroke-width="16"/>
+    <path d="M226 106 C 300 186, 344 298, 418 378" stroke-width="16"/>
+    <path d="M211 113 C 285 193, 329 305, 403 385" stroke-width="10" stroke-dasharray="3 22" opacity=".9"/>
+  </g>
+  <ellipse cx="246" cy="196" rx="46" ry="26" fill="#fff" opacity=".18" transform="rotate(-30 246 196)"/>
+</svg>
