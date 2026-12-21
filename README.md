@@ -1,0 +1,190 @@
+<div align="center">
+
+<img src="web/public/icons/icon-192.png" width="88" alt="Krikbuzz Live logo" />
+
+# Krikbuzz Live
+
+**A real-time cricket match centre that fans keep open through a whole match.**
+Ball-by-ball scores in under a second, AI commentary, over-by-over predictions with a live leaderboard, moderated fan chat and "Ask the match" — all on one mobile-first screen.
+
+</div>
+
+<p align="center">
+  <img src="docs/screenshots/desktop.jpg" width="74%" alt="Desktop: live score, ball-by-ball feed, predictions and leaderboard" />
+  <img src="docs/screenshots/mobile.jpg" width="22%" alt="Mobile: live score hero" />
+</p>
+
+---
+
+## What's inside
+
+| Requirement | How it is met |
+|---|---|
+| **M1 Auth & roles** | Sign up / log in with email + password (scrypt hashes), HS256 JWT bearer tokens. Roles `fan` / `admin` checked on the server on every request (the user row is re-read, so a demoted admin loses access immediately). Sign-up can never set a role. Admin account is bootstrapped from `ADMIN_EMAIL` / `ADMIN_PASSWORD`. |
+| **M2 Live feed & data model** | Every delivery is stored with a monotonically increasing `seq` (never resets, even across matches). One pure reducer (`server/src/engine/cricket.js`) builds the scoreboard: runs, wickets, overs from **legal balls only**, run rate, required rate, batting/bowling cards, fall of wickets. |
+| **M3 Realtime** | Native WebSockets at `/ws?matchId=&since=`. The ball is broadcast the instant it is stored (local test: 50 clients p95 **7 ms**, 1,000 clients p95 **119 ms**). Reconnecting clients send `since` and get every missed ball in order before live ones — no gaps, no duplicates. |
+| **M4 Predictions** | Fans pick `0-5`, `6-10` or `11+` for the next over. Locked the moment the over's first delivery is bowled (`423`), one per fan per over (DB unique key, `409`), scored when the over ends (10 exact / 3 adjacent), live leaderboard over the socket, live crowd split. |
+| **M5 Fan chat** | Realtime over the same socket, **5 messages / 10 s** sliding window per fan (`429` + `Retry-After`), two-layer moderation (instant local filter for English/Hindi/Tamil abuse + LLM classifier) that blocks with **`422`**. |
+| **M6 AI** | (a) One line of commentary per ball from the ball record only; sent as a separate message so it **never blocks the feed**; rejected and replaced if it contains a number not in the ball. (b) "Ask the match" answers from stored data, with a numeric grounding guard and explicit refusals. |
+| **M7 Product quality** | Mobile-first responsive UI (bottom nav on phones, 3-column desktop), skeleton loading, empty and error states, offline banner, keyboard navigation (skip link, arrow-key tabs, focus trap in dialogs), screen-reader live announcements for wickets and boundaries, `prefers-reduced-motion`, light and dark themes. |
+| **G1 Scale-out** | `REDIS_URL` turns on Redis pub/sub fan-out, shared rate limits and **simulator leader election** (`SET NX PX` lock). Two instances + failover are covered by tests and `docker-compose.yml`. |
+| **G2 Innings summary** | When an innings ends: a headline + exactly **3 highlights**, AI-written if it passes the grounding guard, otherwise computed. |
+| **Bonus** | ✅ Web Push notifications for wickets · ✅ installable **PWA** with offline scorecard · ✅ **Voice** "Ask the match" (speech in, spoken answers out). |
+
+## Quick start
+
+Requires **Node 22.13+** (uses the built-in `node:sqlite`, so there are no native modules to compile).
+
+```bash
+npm install
+npm run build        # builds the web app into web/dist
+npm start            # API + WebSocket hub + simulator + web app on http://localhost:8080
+```
+
+Open http://localhost:8080 — the demo match `demo` is already live, one ball every 2.5 s, forever.
+
+Development with hot reload: `npm run dev:server` and `npm run dev:web` (Vite on :5173 proxies `/api` and `/ws`).
+
+**Admin:** log in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` (defaults in [.env.example](.env.example) — change them in production) to get the simulator controls: pause, resume, speed, bowl one, force a six or a wicket.
+
+**AI:** set `LLM_PROVIDER` (`groq`, `gemini`, `openrouter`, `openai`) and `LLM_API_KEY`. Without a key everything still works: commentary, moderation, Ask and summaries fall back to deterministic code paths.
+
+## Tests
+
+```bash
+npm test                                   # 64 tests: contract, unit, AI guardrails, 2-instance cluster
+TEST_DATABASE_URL=postgres://... npm test  # the same suite against Postgres
+npm run loadtest -- http://localhost:8080 50 30   # 50 WebSocket clients, drop half, reconnect with since
+```
+
+| Suite | Covers |
+|---|---|
+| `contract.test.js` | Every endpoint in the required contract, WS replay order, reconnect replay, 20-socket fan-out under 1 s, predictions (open / 401 / 400 / 409 / 423 / scoring 10-3-0), scoreboard legal-ball maths, chat 401/422/429 + realtime, Ask grounding/refusals, commentary-after-ball ordering, admin-only simulate. |
+| `unit.test.js` | Cricket engine (wides, no-balls, strike rotation, all out, chases, exact replay, 20 simulated matches balance), prediction scoring, grounding guard, moderation (incl. false positives like "Scunthorpe"), deterministic Ask answers. |
+| `ai.test.js` | The LLM paths against a fake OpenAI-compatible server: grounded output used, invented numbers rejected, timeouts and 5xx fall back. |
+| `cluster.test.js` | Two instances + Redis: one simulator leader, a fan on B gets A's balls in order, chat crosses instances, shared rate limit, leader crash → takeover with no seq gap. |
+
+Load test output on a laptop (server and clients on the same machine):
+
+```
+clients=50   balls every client got 8/8   gaps/dupes 0/0   latency p50/p95/max 4/7/9 ms      PASS
+clients=1000 balls every client got 7/7   gaps/dupes 0/0   latency p50/p95/max 21/119/131 ms PASS
+```
+
+## API
+
+All JSON. Auth is `Authorization: Bearer <token>`.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/health` | `{ "status": "ok" }` |
+| POST | `/api/auth/signup` | `{email,password,name}` → `201 { token, user }` |
+| POST | `/api/auth/login` | `{email,password}` → `{ token, user }` |
+| GET | `/api/auth/me` | current user |
+| GET | `/api/matches` | `{ matches: [...] }` |
+| GET | `/api/matches/:id` | snapshot: scorecard, last 36 balls, `lastSeq`, open prediction, summaries |
+| GET | `/api/matches/:id/balls?since=<seq>` | `{ balls: [...] }` every ball with `seq > since`, in order |
+| GET | `/api/matches/:id/scorecard` | full scorecard |
+| GET | `/api/matches/:id/predictions/open` | `{ cycle, innings, over, counts }` — the over you can predict now (`over` is 0-based) |
+| POST | `/api/matches/:id/predictions` | `{innings, over, bucket}` bucket ∈ `0-5`,`6-10`,`11+` → `201`; `400` not open / bad bucket, `409` already predicted, `423` over started |
+| GET | `/api/matches/:id/predictions/me` | your predictions + rank |
+| GET | `/api/matches/:id/leaderboard` | `{ leaderboard: [...], me }` |
+| GET/POST | `/api/matches/:id/chat` | POST `{text}` → `201`; `422` blocked by moderation, `429` rate limited |
+| POST | `/api/matches/:id/ask` | `{question}` → `{ answer, source: data\|ai\|refusal, grounded }` |
+| POST | `/api/matches/:id/simulate` | **admin only** — `{action: pause\|resume\|speed\|step\|wicket\|boundary\|status, intervalMs?}` |
+| POST | `/api/matches/:id/push` | save a Web Push subscription (wicket alerts) |
+
+**WebSocket** `GET /ws?matchId=demo&since=<seq>` — server messages:
+
+| `type` | When |
+|---|---|
+| `hello` | on connect (`latestSeq`) |
+| `ball` | every delivery, increasing integer `seq`, includes the score and the batters'/bowler's live figures |
+| `synced` | replay of missed balls finished; live from here |
+| `commentary` | `{seq, text, source}` a moment after its ball |
+| `over` / `leaderboard` / `poll` | over result, updated leaderboard, crowd split for the open over |
+| `chat`, `summary`, `viewers`, `control` | chat message, innings summary, fans watching, simulator state |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    A[Mobile / desktop PWA]
+  end
+  A -- REST /api --> LB[Load balancer]
+  A -- WebSocket /ws?since= --> LB
+  LB --> I1[Instance 1<br/>API + WS hub]
+  LB --> I2[Instance 2<br/>API + WS hub]
+  I1 -. leader lock .-> SIM((Ball simulator))
+  SIM -- insert ball seq --> DB[(Postgres / SQLite)]
+  SIM -- publish --> R[(Redis pub/sub)]
+  R --> I1
+  R --> I2
+  I1 & I2 --> DB
+  SIM -. async, never blocks .-> AI[LLM: commentary,<br/>summaries]
+  I1 & I2 -. Ask / moderation .-> AI
+```
+
+- **One reducer, three uses.** `applyDelivery(state, outcome)` creates live balls, rebuilds state after a restart (replay of the stored balls), and builds the fact sheet the AI is allowed to see. The scoreboard can't drift from the data.
+- **Seq is the contract.** Balls are written to the database *before* they are published. `seq` never resets — a new match cycle keeps counting — so `since` always means "after this exact ball".
+- **Followers are exact.** Instances that don't run the simulator apply the same balls from pub/sub to their own copy of the state (and resync from storage on any gap), so predictions and Ask behave the same on every instance.
+- **Storage:** SQLite (`node:sqlite`, WAL) by default, Postgres via `DATABASE_URL`; the same SQL runs on both (`server/src/db.js`). Tables: users, matches, balls, predictions, chat_messages, summaries, push_subscriptions, kv.
+
+### Project layout
+
+```
+server/src/
+  app.js            routes + wiring          hub.js         WebSocket hub, replay, heartbeat, presence
+  match-service.js  simulator, leader lock, prediction settlement, summaries
+  engine/           cricket reducer, weighted outcomes, fictional teams
+  ai/               llm client (budget + timeouts + circuit breaker), guard, commentary, ask, moderation, summary
+  db.js store.js    SQLite/Postgres driver + queries       pubsub.js ratelimit.js auth.js push.js
+web/src/
+  hooks/useMatch.js snapshot → socket(since) → backoff reconnect; offline cache
+  components/       ScoreHero, Feed, Scorecard, Predict, Chat, Ask, AuthDialog, AdminPanel
+scripts/loadtest.mjs  N-client fan-out + reconnect test against any URL
+```
+
+## Walkthrough answers
+
+### How does a reconnecting fan get the balls they missed?
+
+1. The client always knows the `seq` of the last ball it applied. On first load it fetches the REST snapshot, whose `lastSeq` lines up exactly with the balls it contains, then opens the socket with `since=lastSeq` — nothing can fall between the two.
+2. On reconnect (exponential backoff with jitter, plus an instant retry on the browser's `online` event) it opens `/ws?since=<lastSeq>`.
+3. The server **registers the socket first** in "catching up" mode, so live balls published during the replay are queued, not lost. It then reads the missed balls — from an in-memory ring buffer of the last 1,000 balls (no database hit during a reconnect storm) or from the database for longer gaps — and sends them in `seq` order.
+4. It flushes the queue, **skipping any ball with `seq` ≤ the last one sent**, sends `{type:"synced"}`, and switches the socket to live. The client also ignores any `seq` it already has, so duplicates are impossible end to end.
+5. Tested by `contract.test.js` ("reconnecting client gets exactly the balls it missed"), the cluster failover test, and `scripts/loadtest.mjs` (drops half the clients mid-match).
+
+### How do you stop the AI from inventing stats?
+
+- **It never sees anything but our data.** Commentary gets one ball's record; Ask and summaries get a fact sheet rebuilt from the stored balls with the same reducer as the scoreboard. Teams and players are fictional, so there is no real-world career data to "remember".
+- **The common questions don't use the model at all.** Top scorer, score, run rate, required rate, who's batting/bowling, a named player's figures, sixes, fours, extras, partnership, last wicket, result — answered by code from the fact sheet: exact and instant.
+- **Refuse rather than guess.** Predictions ("who will win"), career stats, weather, other matches are refused up front; the model is told to set `answerable:false` when the facts don't contain the answer.
+- **Numeric grounding guard.** Every number in a model's output must exist in the data it was given (`server/src/ai/guard.js`). If not — an invented "73% chance", "98 metres", "his 3rd six" — the output is discarded: commentary falls back to a template line, Ask returns a refusal, the summary falls back to computed highlights. `ai.test.js` proves each case against a fake model.
+- **Never blocks.** Hard timeouts, a request budget (`LLM_RPM`) that keeps a reserve for user-facing calls, and a circuit breaker after repeated failures.
+
+### What breaks first at 100,000 fans?
+
+Roughly in order, with what we'd do:
+
+1. **WebSocket fan-out on one node.** 100k sockets × one message every 2.5 s is ~40k sends/s plus ~100k sockets of memory. One Node process handles a few tens of thousands comfortably. Fix: run N instances behind the load balancer (already supported — no sticky sessions needed, Redis carries each ball once per instance, not once per fan). Messages are serialised once and written to every socket; slow sockets past a 4 MB buffer are dropped instead of growing memory.
+2. **Reconnect storms.** A mobile network blip can reconnect tens of thousands of fans in the same second. Jittered backoff spreads them out; replays come from each instance's in-memory ring buffer instead of the database; the snapshot endpoint is the next hotspot → put a 1-second CDN/micro-cache on `GET /api/matches/:id`.
+3. **The over boundary.** Everyone predicts in the seconds before an over and the leaderboard is recomputed with a `GROUP BY` when it ends. Fix: dedupe predictions with Redis `SET NX`, batch the inserts, keep the leaderboard in a Redis sorted set (`ZINCRBY`) and publish only the top 20 + each fan's own rank.
+4. **Chat is O(n²).** 100k fans at up to 5 messages / 10 s cannot all be delivered to everyone. Fix: slow mode as load grows, shard into rooms of a few thousand, and fan out a sample of messages plus the fan's own.
+5. **LLM quotas.** Commentary is one call per ball no matter how many fans (fine); Ask scales with fans — most questions already skip the model, and answers can be cached per (normalised question, `lastSeq`).
+6. **Database connections.** Each instance has a small pool; past a handful of instances add PgBouncer.
+
+The ball path itself (one insert + one publish per ball) is nowhere near a limit.
+
+## Deploying
+
+**Render (one click, free tier):** Dashboard → New → **Blueprint** → select this repo. [`render.yaml`](render.yaml) creates the web service and a Postgres database. Set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and (optionally) `LLM_API_KEY` when prompted. Free web services sleep after 15 minutes without traffic — point an uptime monitor at `/api/health` every 5 minutes so the demo match is always live (on wake-up the simulator resumes from the stored `seq`).
+
+**Docker:** `docker build -t krikbuzz . && docker run -p 8080:8080 krikbuzz`
+
+**Two instances + Redis + Postgres + nginx (G1):** `docker compose up --build` → http://localhost:8080. Stop one app container and the other takes over the simulator.
+
+## Tech
+
+Node 22 · Express 5 · `ws` · `node:sqlite` / Postgres (`pg`) · Redis (`ioredis`) · `jsonwebtoken` · `web-push` · React 19 · Vite · lucide icons · Bricolage Grotesque + Inter (self-hosted via Fontsource) · `node:test`.

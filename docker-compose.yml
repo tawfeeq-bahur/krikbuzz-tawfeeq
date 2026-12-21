@@ -1,0 +1,32 @@
+# G1 demo: two app instances behind nginx, sharing Postgres + Redis.
+#   docker compose up --build    ->  http://localhost:8080
+# Kill one instance (docker compose stop app1) and watch the other take over the simulator.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: kb, POSTGRES_PASSWORD: kb, POSTGRES_DB: krikbuzz }
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U kb"], interval: 2s, retries: 20 }
+  redis:
+    image: redis:7-alpine
+  app1: &app
+    build: .
+    environment: &env
+      DATABASE_URL: postgres://kb:kb@postgres:5432/krikbuzz
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: compose-demo-secret-change-me
+      INSTANCE_ID: app1
+      LLM_PROVIDER: ${LLM_PROVIDER:-groq}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+  app2:
+    <<: *app
+    environment:
+      <<: *env
+      INSTANCE_ID: app2
+  lb:
+    image: nginx:alpine
+    ports: ["8080:80"]
+    volumes: ["./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    depends_on: [app1, app2]
