@@ -89,27 +89,34 @@ export function createStore(db) {
       db.run("UPDATE predictions SET status = 'void', points = 0 WHERE match_id = ? AND cycle = ? AND innings = ? AND over_no > ? AND status = 'open'", [matchId, cycle, innings, over]),
     userPredictions: (matchId, userId, limit = 30) =>
       db.all('SELECT * FROM predictions WHERE match_id = ? AND user_id = ? ORDER BY id DESC LIMIT ?', [matchId, userId, limit]),
-    leaderboard: (matchId, limit = 20) =>
+    // cycle = null: all-time ("season"); a number: just that match.
+    leaderboard: (matchId, limit = 20, cycle = null) =>
       db.all(
         `SELECT p.user_id, u.name, COALESCE(SUM(p.points), 0) AS points,
                 COUNT(*) AS predictions,
                 SUM(CASE WHEN p.points = 10 THEN 1 ELSE 0 END) AS exact
            FROM predictions p JOIN users u ON u.id = p.user_id
-          WHERE p.match_id = ?
+          WHERE p.match_id = ?${cycle === null ? '' : ' AND p.cycle = ?'}
           GROUP BY p.user_id, u.name
           ORDER BY points DESC, exact DESC, MIN(p.created_at) ASC
           LIMIT ?`,
-        [matchId, limit],
+        cycle === null ? [matchId, limit] : [matchId, cycle, limit],
       ),
-    async userRank(matchId, userId) {
-      const me = await db.get('SELECT COALESCE(SUM(points), 0) AS points, COUNT(*) AS predictions FROM predictions WHERE match_id = ? AND user_id = ?', [matchId, userId]);
+    async userRank(matchId, userId, cycle = null) {
+      const c = cycle === null ? '' : ' AND cycle = ?';
+      const args = (...a) => (cycle === null ? a : [...a.slice(0, 1), cycle, ...a.slice(1)]);
+      const me = await db.get(`SELECT COALESCE(SUM(points), 0) AS points, COUNT(*) AS predictions FROM predictions WHERE match_id = ?${c} AND user_id = ?`, args(matchId, userId));
       if (!me || !Number(me.predictions)) return null;
       const above = await db.get(
-        `SELECT COUNT(*) AS n FROM (SELECT user_id, COALESCE(SUM(points), 0) AS pts FROM predictions WHERE match_id = ? GROUP BY user_id) t WHERE t.pts > ?`,
-        [matchId, Number(me.points)],
+        `SELECT COUNT(*) AS n FROM (SELECT user_id, COALESCE(SUM(points), 0) AS pts FROM predictions WHERE match_id = ?${c} GROUP BY user_id) t WHERE t.pts > ?`,
+        args(matchId, Number(me.points)),
       );
       return { rank: Number(above.n) + 1, points: Number(me.points), predictions: Number(me.predictions) };
     },
+    countPlayers: async (matchId) => Number((await db.get('SELECT COUNT(DISTINCT user_id) AS n FROM predictions WHERE match_id = ?', [matchId]))?.n || 0),
+    allUserPredictions: (matchId, userId) =>
+      db.all('SELECT * FROM predictions WHERE match_id = ? AND user_id = ? ORDER BY id ASC', [matchId, userId]),
+    userChatCount: async (matchId, userId) => Number((await db.get('SELECT COUNT(*) AS n FROM chat_messages WHERE match_id = ? AND user_id = ?', [matchId, userId]))?.n || 0),
 
     // ---- chat
     async insertChat(m) {

@@ -162,8 +162,44 @@ export async function createApp(cfg, log = console) {
 
   api.get('/matches/:id/leaderboard', auth.optional, wrap(async (req, res) => {
     matchOr404(req);
-    const leaderboard = await matches.leaderboard(req.params.id, Math.min(100, Number(req.query.limit) || 20));
-    res.json({ leaderboard, me: req.user ? await store.userRank(req.params.id, req.user.id) : null });
+    // ?scope=match -> only the current match (cycle); default -> all-time ("season").
+    const cycle = req.query.scope === 'match' ? matches.list().find((x) => x.id === req.params.id)?.cycle ?? null : null;
+    const leaderboard = await matches.leaderboard(req.params.id, Math.min(100, Number(req.query.limit) || 20), cycle);
+    res.json({ leaderboard, scope: cycle === null ? 'season' : 'match', cycle, me: req.user ? await store.userRank(req.params.id, req.user.id, cycle) : null });
+  }));
+
+  // ---------- my profile: points, rank, accuracy, streaks, achievements, history
+  api.get('/me/stats', auth.required, wrap(async (req, res) => {
+    const matchId = String(req.query.match || 'demo');
+    const rows = await store.allUserPredictions(matchId, req.user.id);
+    const scored = rows.filter((p) => p.status === 'scored');
+    let streak = 0; let best = 0; let run = 0;
+    for (const p of scored) { run = p.points > 0 ? run + 1 : 0; best = Math.max(best, run); }
+    for (let i = scored.length - 1; i >= 0 && scored[i].points > 0; i--) streak++;
+    const exact = scored.filter((p) => p.points === 10).length;
+    const near = scored.filter((p) => p.points === 3).length;
+    const points = scored.reduce((a, p) => a + (p.points || 0), 0);
+    const matchesPlayed = new Set(rows.map((p) => p.cycle)).size;
+    const chats = await store.userChatCount(matchId, req.user.id);
+    const rank = await store.userRank(matchId, req.user.id);
+    const players = await store.countPlayers(matchId);
+    const accuracy = scored.length ? Math.round(((exact + near) / scored.length) * 100) : 0;
+    const badge = (id, name, desc, have, need) => ({ id, name, desc, progress: Math.min(have, need), goal: need, earned: have >= need });
+    res.json({
+      user: { ...publicUser(req.user), createdAt: Number(req.user.created_at) || null },
+      points, rank: rank?.rank ?? null, players,
+      predictions: rows.length, settled: scored.length, exact, near, accuracy,
+      streak, bestStreak: best, matchesPlayed, chats,
+      achievements: [
+        badge('first', 'First Call', 'Make your first prediction', rows.length, 1),
+        badge('sharp', 'Sharp Eye', 'Get 5 overs exactly right', exact, 5),
+        badge('streak', 'Hot Streak', 'Score points 5 overs in a row', best, 5),
+        badge('century', 'Century', 'Reach 100 points', points, 100),
+        badge('regular', 'Regular', 'Predict in 5 different matches', matchesPlayed, 5),
+        badge('voice', 'Voice of the Stands', 'Send 10 chat messages', chats, 10),
+      ],
+      history: rows.slice(-20).reverse().map((p) => ({ cycle: p.cycle, innings: p.innings, over: p.over_no, bucket: p.bucket, status: p.status, points: p.points, actualRuns: p.actual_runs, at: Number(p.created_at) })),
+    });
   }));
 
   // ---------- chat
@@ -217,6 +253,13 @@ export async function createApp(cfg, log = console) {
     res.json(await real.current());
   }));
   api.post('/real/refresh', ...auth.role('admin'), wrap(async (_req, res) => res.json(await real.current({ force: true }))));
+  api.get('/real/:id', wrap(async (req, res) => {
+    const m = await real.get(String(req.params.id));
+    const sc = await real.scorecard(String(req.params.id));
+    if (!m && !sc.scorecard) throw httpError(404, 'not_found', 'That match is not in the current list');
+    res.setHeader('Cache-Control', 'public, max-age=30');
+    res.json({ match: m || sc.scorecard.match, ...sc });
+  }));
   api.post('/real/:id/ask', auth.optional, wrap(async (req, res) => {
     const m = await real.get(String(req.params.id));
     if (!m) throw httpError(404, 'not_found', 'That match is not in the current list');
@@ -226,7 +269,7 @@ export async function createApp(cfg, log = console) {
     const who = req.user ? `u${req.user.id}` : `ip${req.ip}`;
     const rl = await limiter.hit(`ask:${who}`, cfg.ask.limit, cfg.ask.windowMs);
     if (!rl.allowed) throw httpError(429, 'rate_limited', 'Too many questions, try again in a moment');
-    res.json(await realAsk(question, m));
+    res.json(await realAsk(question, m, await real.peekScorecard(m.id)));
   }));
 
   // ---------- push (bonus)

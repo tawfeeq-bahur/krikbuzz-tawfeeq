@@ -40,7 +40,10 @@ export function loadConfig(overrides = {}) {
     cricket: {
       apiKey: env.CRICKET_API_KEY || env.CRICAPI_KEY || '',
       baseUrl: env.CRICKET_API_BASE || 'https://api.cricapi.com/v1',
-      refreshMs: num(env.CRICKET_REFRESH_MIN, 15) * 60_000,
+      listMs: num(env.CRICKET_REFRESH_MIN, 15) * 60_000,
+      detailsMs: num(env.CRICKET_DETAILS_MIN, 45) * 60_000,
+      liveCardMs: num(env.CRICKET_SCORECARD_MIN, 20) * 60_000,
+      reserve: num(env.CRICKET_RESERVE, 12),
       timeoutMs: num(env.CRICKET_TIMEOUT_MS, 8000),
     },
     chat: { limit: num(env.CHAT_LIMIT, 5), windowMs: num(env.CHAT_WINDOW_MS, 10_000), maxLen: 280 },

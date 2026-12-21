@@ -168,8 +168,8 @@ export function createMatchService({ store, pubsub, cfg, ai, push, log = console
     await publish(ball.matchId, { type: 'summary', matchId: ball.matchId, cycle: ball.cycle, innings: ball.innings, ...data });
   }
 
-  async function leaderboard(matchId, limit = 20) {
-    const rows = await store.leaderboard(matchId, limit);
+  async function leaderboard(matchId, limit = 20, cycle = null) {
+    const rows = await store.leaderboard(matchId, limit, cycle);
     return rows.map((r, i) => ({ rank: i + 1, userId: Number(r.user_id), name: r.name, points: Number(r.points), predictions: Number(r.predictions), exact: Number(r.exact) }));
   }
 
