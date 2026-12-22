@@ -177,6 +177,7 @@ export function useMatch(matchId, { onOver, onCaughtUp } = {}) {
 
   useEffect(() => {
     stoppedRef.current = false;
+    if (!matchId) return undefined; // no match wanted (e.g. live-data mode): stay disconnected
     // 1. cached paint
     try {
       const cached = JSON.parse(localStorage.getItem(cacheKey(matchId)));
@@ -267,7 +268,7 @@ export function useMatch(matchId, { onOver, onCaughtUp } = {}) {
 
   // Persist a compact snapshot for offline use (throttled by seq changes).
   useEffect(() => {
-    if (state.phase !== 'ready' || state.fromCache || !state.live) return;
+    if (!matchId || state.phase !== 'ready' || state.fromCache || !state.live) return;
     const t = setTimeout(() => {
       try {
         localStorage.setItem(cacheKey(matchId), JSON.stringify({

@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Search, SlidersHorizontal, RotateCw, Globe2, ChevronRight, KeyRound } from 'lucide-react';
+import { Search, RotateCw, Globe2, ChevronRight, KeyRound, X } from 'lucide-react';
 import { navigate } from '../router.jsx';
 import { usePrefs } from '../hooks/usePrefs.jsx';
-import { ago } from '../components/kit.jsx';
-import { Empty } from '../components/ui.jsx';
-import { MatchRow, PageTitle } from '../components/match-ui.jsx';
+import { PageHeader, Section, Empty } from '../components/ui.jsx';
+import { MatchRow } from '../components/match.jsx';
+import { ago } from '../lib/format.js';
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -16,7 +16,6 @@ const FILTERS = [
 
 export default function Matches({ mode, views, demo, real, query, openMatch, onSwitchMode }) {
   const [q, setQ] = useState('');
-  const [showFollow, setShowFollow] = useState(false);
   const { isFollowing } = usePrefs();
   const f = FILTERS.some((x) => x.id === query.get('f')) ? query.get('f') : 'all';
   const setF = (id) => navigate(id === 'all' ? '/matches' : `/matches?f=${id}`, { replace: true });
@@ -37,61 +36,61 @@ export default function Matches({ mode, views, demo, real, query, openMatch, onS
 
   if (mode === 'demo') {
     return (
-      <div className="page">
-        <PageTitle title="Live Matches" sub="The simulator runs one match that never stops" />
-        {demo ? <MatchRow v={demo} onOpen={() => navigate('/scorecard')} /> : <div className="kcard skeleton" style={{ height: 160 }} />}
-        <button type="button" className="kcard switchcta" onClick={onSwitchMode}>
-          <Globe2 size={26} aria-hidden="true" />
-          <span><b>Real matches from around the world</b><small>Switch to live data to see every live game, fixture and result</small></span>
-          <ChevronRight size={20} aria-hidden="true" />
-        </button>
+      <div className="page page--narrow">
+        <PageHeader title="Matches" sub="The simulator runs one match on repeat" />
+        <div className="group">{demo ? <MatchRow v={demo} onOpen={() => navigate('/scorecard')} /> : <div className="skel" style={{ height: 120 }} />}</div>
+        <div className="group">
+          <button type="button" className="row" onClick={onSwitchMode}>
+            <span className="row__icon"><Globe2 size={16} aria-hidden="true" /></span>
+            <span className="row__main"><span className="row__title">See real matches</span><span className="row__meta">Switch to live data for every live game, fixture and result</span></span>
+            <span className="row__end"><ChevronRight size={18} aria-hidden="true" /></span>
+          </button>
+        </div>
       </div>
     );
   }
 
-  const liveNow = shown.filter((x) => x.state === 'live');
-  const rest = shown.filter((x) => x.state !== 'live');
+  const groups = f === 'all'
+    ? [['Live now', shown.filter((x) => x.state === 'live')], ['Upcoming', shown.filter((x) => x.state === 'upcoming')], ['Results', shown.filter((x) => x.state === 'result')]]
+    : [[null, shown]];
+  const updated = real.data?.fetchedAt ? `Updated ${ago(real.data.fetchedAt)}` : '';
+
   return (
-    <div className="page">
-      <PageTitle title="Live Matches" sub="Choose a match to follow" />
-      <div className="msearch">
-        <label className="ksearch">
-          <Search size={22} aria-hidden="true" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search teams, series or matches" aria-label="Search matches" />
+    <div className="page page--narrow">
+      <PageHeader title="Matches" sub={updated || 'Live, upcoming and recent matches'} end={real.data?.configured ? <button type="button" className="iconbtn" onClick={() => real.refresh()} aria-label="Refresh matches"><RotateCw size={18} className={real.loading ? 'spin' : ''} aria-hidden="true" /></button> : null} />
+      <div className="stack">
+        <label className="search">
+          <Search size={18} aria-hidden="true" />
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search teams or series" aria-label="Search matches" />
+          {q && <button type="button" className="iconbtn" style={{ width: 32, height: 32, marginRight: -8 }} onClick={() => setQ('')} aria-label="Clear search"><X size={16} aria-hidden="true" /></button>}
         </label>
-        <button type="button" className={`roundbtn roundbtn--gold ${showFollow ? 'is-on' : ''}`} aria-pressed={showFollow} aria-label="More filters" onClick={() => setShowFollow((s) => !s)}><SlidersHorizontal size={22} aria-hidden="true" /></button>
-      </div>
-      <div className="chips2" role="tablist" aria-label="Filter matches">
-        {FILTERS.filter((x) => x.id !== 'following' || showFollow || f === 'following').map((x) => (
-          <button key={x.id} type="button" role="tab" aria-selected={f === x.id} className="chip2" onClick={() => setF(x.id)}>
-            {x.id === 'live' && <span className="kdot" />}{x.label} ({counts[x.id]})
-          </button>
-        ))}
+        <div className="chips" role="tablist" aria-label="Filter matches">
+          {FILTERS.filter((x) => x.id !== 'following' || counts.following > 0 || f === 'following').map((x) => (
+            <button key={x.id} type="button" role="tab" aria-selected={f === x.id} className="chip" onClick={() => setF(x.id)}>
+              {x.label} <span className="num">{counts[x.id]}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
-      {!real.data && real.loading && <div className="mlist">{[0, 1, 2].map((i) => <div key={i} className="kcard skeleton" style={{ height: 150 }} />)}</div>}
-      {real.data && !real.data.configured && <div className="kcard"><Empty icon={KeyRound} title="Real scores are not switched on yet">The server needs a CricketData.org key in <code>CRICKET_API_KEY</code>.</Empty></div>}
+      {!real.data && real.loading && <div className="skel" style={{ height: 320 }} />}
+      {real.data && !real.data.configured && <div className="group"><Empty icon={KeyRound} title="Live scores are switched off" action={<button type="button" className="btn btn--primary" onClick={onSwitchMode}>Watch the demo</button>}>The server needs a CricketData.org key.</Empty></div>}
 
       {real.data?.configured && (
         <>
-          {liveNow.length > 0 && (
-            <div className="livehead">
-              <span><span className="kdot kdot--lg" />Live now · {liveNow.length} match{liveNow.length === 1 ? '' : 'es'}</span>
-              <button type="button" className="livehead__upd" onClick={() => real.refresh()} aria-label="Refresh">Updated {real.data.fetchedAt ? ago(real.data.fetchedAt) : 'just now'}<RotateCw size={18} className={real.loading ? 'spin' : ''} aria-hidden="true" /></button>
+          {groups.filter(([, list]) => list.length).map(([title, list]) => (
+            <Section key={title || 'all'} title={title}>
+              <div className="group">{list.map((x) => <MatchRow key={x.id} v={x} onOpen={() => openMatch(x.id)} />)}</div>
+            </Section>
+          ))}
+          {!shown.length && (
+            <div className="group">
+              <Empty icon={Search} title={q ? `No matches for "${q}"` : f === 'following' ? 'No matches for teams you follow' : 'Nothing here right now'}>
+                {f === 'following' ? 'Open a scorecard and follow a team to see its matches here.' : 'Try another filter.'}
+              </Empty>
             </div>
           )}
-          <div className="mlist">
-            {liveNow.map((x) => <MatchRow key={x.id} v={x} onOpen={() => openMatch(x.id)} />)}
-          </div>
-          {rest.length > 0 && (
-            <>
-              {liveNow.length > 0 && <div className="livehead"><span>{f === 'result' ? 'Results' : f === 'upcoming' ? 'Upcoming' : 'Upcoming & results'}</span></div>}
-              {!liveNow.length && <div className="livehead"><span>{shown.length} match{shown.length === 1 ? '' : 'es'}</span><button type="button" className="livehead__upd" onClick={() => real.refresh()}>Updated {real.data.fetchedAt ? ago(real.data.fetchedAt) : 'just now'}<RotateCw size={18} className={real.loading ? 'spin' : ''} aria-hidden="true" /></button></div>}
-              <div className="mlist">{rest.map((x) => <MatchRow key={x.id} v={x} onOpen={() => openMatch(x.id)} />)}</div>
-            </>
-          )}
-          {!shown.length && <div className="kcard"><Empty icon={Search} title={q ? `Nothing matches "${q}"` : f === 'following' ? 'No matches for the teams you follow' : 'Nothing here right now'}>{f === 'following' ? 'Open a match scorecard and tap the star next to a team.' : 'Try another filter.'}</Empty></div>}
-          <p className="source-line">Official scores from CricketData.org, refreshed every few minutes for every fan.</p>
+          <p className="note">Scores from CricketData.org, shared by every fan and refreshed every few minutes.</p>
         </>
       )}
     </div>

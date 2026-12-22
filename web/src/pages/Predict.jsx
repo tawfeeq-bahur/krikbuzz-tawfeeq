@@ -1,51 +1,69 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Lock, Check, Trophy, BarChart3, Star, Target, History, ArrowRight, CheckCircle2, CircleDot, XCircle, Clock, LogIn } from 'lucide-react';
+import { Check, Target, CheckCircle2, CircleDot, XCircle, Clock, LogIn, Hourglass } from 'lucide-react';
 import { api } from '../api.js';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { nextOverFrom } from '../hooks/useMatch.js';
 import { Link } from '../router.jsx';
-import { Avatar, Empty, useToast } from '../components/ui.jsx';
-import { TeamBadge, ago } from '../components/kit.jsx';
-import { MatchSwitch, PageTitle } from '../components/match-ui.jsx';
+import { PageHeader, Section, TextLink, Avatar, Empty, Stats, TeamLogo, useToast } from '../components/ui.jsx';
+import { MatchSwitch } from '../components/match.jsx';
+import { ago } from '../lib/format.js';
 
-const BUCKETS = [{ id: '0-5', label: 'Quiet' }, { id: '6-10', label: 'Steady' }, { id: '11+', label: 'Big' }];
+const BUCKETS = [{ id: '0-5', label: 'Quiet over' }, { id: '6-10', label: 'Steady' }, { id: '11+', label: 'Big over' }];
 const keyOf = (p) => `${p.cycle}-${p.innings}-${p.over}`;
 
-function useCountdown(intervalMs, lastTs, ballsLeftInOver) {
+function useSecondsLeft(intervalMs, lastTs, ballsLeft) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, []);
-  if (!intervalMs || !lastTs || ballsLeftInOver === null) return null;
-  const ms = Math.max(0, lastTs + intervalMs * ballsLeftInOver - now);
-  const s = Math.ceil(ms / 1000);
-  return `00:${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  if (!intervalMs || !lastTs || ballsLeft === null) return null;
+  return Math.ceil(Math.max(0, lastTs + intervalMs * ballsLeft - now) / 1000);
 }
 
-function Stats({ points, rank, accuracy }) {
+function Result({ status, points }) {
+  if (status === 'open' || status === 'pending') return <span className="res res--open"><CircleDot size={14} aria-hidden="true" />Pending</span>;
+  if (status === 'void') return <span className="res res--open">Void</span>;
+  if (points >= 10 || status === 'won') return <span className="res res--ok"><CheckCircle2 size={14} aria-hidden="true" />Correct</span>;
+  if (points === 3) return <span className="res res--close"><CheckCircle2 size={14} aria-hidden="true" />Close</span>;
+  return <span className="res res--no"><XCircle size={14} aria-hidden="true" />{status === 'lost' ? 'Wrong' : 'Missed'}</span>;
+}
+
+/** How fans split, as horizontal bars inside one card. */
+function Split({ rows, total }) {
   return (
-    <div className="kcard stats3">
-      <div><Star size={26} aria-hidden="true" fill="currentColor" /><b className="num">{points ?? 0}</b><small>Points</small></div>
-      <div><Trophy size={26} aria-hidden="true" /><b className="num">{rank ? `Rank #${rank}` : 'Unranked'}</b></div>
-      <div><Target size={26} aria-hidden="true" /><b className="num">{accuracy ?? 0}%</b><small>Accuracy</small></div>
-    </div>
+    <Section title="How fans called it" action={<span className="sec__note" style={{ margin: 0 }}>{total.toLocaleString()} fan{total === 1 ? '' : 's'}</span>}>
+      <div className="card split">
+        {rows.map((r) => {
+          const pct = total ? Math.round((r.n / total) * 100) : 0;
+          return (
+            <div key={r.id} className="split__row">
+              <b>{r.id}</b>
+              <span className="bar" role="img" aria-label={`${r.id}: ${pct} percent`}><span style={{ width: `${pct}%` }} /></span>
+              <span className="num">{pct}%</span>
+            </div>
+          );
+        })}
+      </div>
+    </Section>
   );
 }
 
-function Board({ rows, user, to = '/leaderboard', unit = 'pts' }) {
+function Board({ rows, user, to, unit = 'pts' }) {
   return (
-    <section className="kcard bprev">
-      <div className="bprev__h"><h2><Trophy size={22} aria-hidden="true" />Leaderboard preview</h2><Link to={to} className="sechead__link">View full leaderboard <ArrowRight size={16} aria-hidden="true" /></Link></div>
-      {rows.length ? (
-        <ol>{rows.slice(0, 5).map((r) => (
-          <li key={r.userId} className={user && Number(user.id) === r.userId ? 'is-me' : ''}>
-            <span className="num bprev__r">{r.rank}</span><span className={`medal medal--${r.rank}`}>{r.rank}</span><Avatar name={r.name} /><span className="bprev__n">{r.name}</span><b className="num">{r.points.toLocaleString()} {unit}</b>
-          </li>
-        ))}</ol>
-      ) : <p className="muted pad">No scores yet - be the first.</p>}
-    </section>
+    <Section title="Leaderboard" action={<TextLink to={to}>See all</TextLink>}>
+      <div className="group">
+        {rows.length ? rows.slice(0, 5).map((r) => (
+          <div key={r.userId} className={`row ${user && Number(user.id) === r.userId ? 'is-me' : ''}`}>
+            <span className={`rank ${r.rank <= 3 ? 'rank--top' : ''}`}>{r.rank}</span>
+            <Avatar name={r.name} />
+            <span className="row__main"><span className="row__title">{r.name}{user && Number(user.id) === r.userId ? ' (you)' : ''}</span></span>
+            <span className="row__end num">{r.points.toLocaleString()} {unit}</span>
+          </div>
+        )) : <Empty small title="No scores yet">Make a call to get on the board.</Empty>}
+      </div>
+    </Section>
   );
 }
 
-/* ------------------------- demo: next-over runs ------------------------- */
+/* ------------------------- demo: runs in the next over ------------------------- */
 function DemoPredict({ m, v, overTick }) {
   const { user, openAuth } = useAuth();
   const toast = useToast();
@@ -59,11 +77,11 @@ function DemoPredict({ m, v, overTick }) {
 
   const loadMine = useCallback(async () => {
     if (!user) { setMine({ predictions: [], me: null }); setStats(null); return; }
-    try { setMine(await api('/matches/demo/predictions/me')); } catch { /* ignore */ }
-    try { setStats(await api('/me/stats')); } catch { /* ignore */ }
+    try { setMine(await api('/matches/demo/predictions/me')); } catch { /* keep last */ }
+    try { setStats(await api('/me/stats')); } catch { /* keep last */ }
   }, [user]);
   useEffect(() => { loadMine(); }, [loadMine, overTick]);
-  useEffect(() => { setPick(null); if (!target) return; api('/matches/demo/predictions/open').then((r) => { if (keyOf(r) === tKey) setCounts(r.counts); }).catch(() => {}); }, [tKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPick(null); setCounts(null); if (!target) return; api('/matches/demo/predictions/open').then((r) => { if (keyOf(r) === tKey) setCounts(r.counts); }).catch(() => {}); }, [tKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (m.poll?.counts && target && keyOf(m.poll) === tKey) setCounts(m.poll.counts); }, [m.poll, tKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const existing = mine.predictions.find((p) => target && keyOf(p) === tKey);
@@ -71,8 +89,7 @@ function DemoPredict({ m, v, overTick }) {
   const cur = m.live?.innings[m.live.current - 1];
   const inOver = cur ? cur.legalBalls % 6 : 0;
   const ballsLeft = target && cur && target.innings === cur.number ? (inOver === 0 && cur.legalBalls > 0 ? 0 : 6 - inOver) : null;
-  const lastTs = m.balls[m.balls.length - 1]?.ts;
-  const countdown = useCountdown(m.match?.ballIntervalMs, lastTs, ballsLeft);
+  const secs = useSecondsLeft(m.match?.ballIntervalMs, m.balls[m.balls.length - 1]?.ts, ballsLeft);
   const batName = target && cur ? (target.innings === cur.number ? v?.teams[v.batIdx]?.name : v?.teams.find((t) => t.code === cur.bowlingTeam)?.name) : null;
 
   async function submit() {
@@ -82,72 +99,63 @@ function DemoPredict({ m, v, overTick }) {
     try {
       const r = await api('/matches/demo/predictions', { method: 'POST', body: { innings: target.innings, over: target.over, bucket: pick } });
       setCounts(r.counts);
-      toast(`Locked in ${pick} for over ${target.over + 1}. Good luck!`, 'ok');
+      toast(`Locked in ${pick} for over ${target.over + 1}`, 'ok');
       loadMine();
     } catch (e) {
-      toast(e.status === 423 ? 'Too late - that over just started. Try the next one!' : e.message, e.status === 409 ? 'warn' : 'err');
+      toast(e.status === 423 ? 'That over has started. Try the next one.' : e.message, e.status === 409 ? 'warn' : 'err');
       loadMine();
     } finally { setBusy(false); }
   }
   const chosen = existing?.bucket || pick;
+  const points = stats?.points ?? mine.me?.points ?? 0;
+  const rank = stats?.rank ?? mine.me?.rank;
 
   return (
     <>
-      <section className="kcard predict2">
-        <div className="predict2__over"><span className="predict2__ball" aria-hidden="true" />Next over · Over {target ? target.over + 1 : '-'}</div>
-        <h2>How many runs will {batName || 'they'} score?</h2>
-        <p className="predict2__hint"><Lock size={15} aria-hidden="true" />{existing ? 'Locked in - points land when the over ends' : 'Prediction closes when the over starts'}</p>
-        <div className="predict2__buckets" role="group" aria-label="Runs in the next over">
-          {BUCKETS.map((b) => (
-            <button key={b.id} type="button" className="pbucket" aria-pressed={chosen === b.id} disabled={!!existing || !target} onClick={() => setPick(b.id)}>
-              {chosen === b.id && <span className="pbucket__tick"><Check size={14} aria-hidden="true" /></span>}
-              <b>{b.id}</b><small>{b.label}</small>
-            </button>
-          ))}
-        </div>
-        {!existing && (user
-          ? <button type="button" className="btn btn--primary btn--block btn--lg" disabled={!pick || busy || !target} onClick={submit}>{busy ? 'Submitting...' : 'Submit prediction'}</button>
-          : <button type="button" className="btn btn--primary btn--block btn--lg" onClick={() => openAuth('signup')}><LogIn size={18} aria-hidden="true" />Sign in to predict</button>)}
-        <p className="predict2__rules"><Trophy size={16} aria-hidden="true" />10 pts exact · 3 pts adjacent bucket</p>
-      </section>
-
-      {(existing || pick) && (
-        <div className="kcard yourpick">
-          <span><Target size={20} aria-hidden="true" />Your pick: <b>{chosen}</b> · {BUCKETS.find((b) => b.id === chosen)?.label}</span>
-          <span className="yourpick__sep" />
-          <span><Clock size={18} aria-hidden="true" />Open until over starts {countdown && <b className="timer num">{countdown}</b>}</span>
-        </div>
+      {target ? (
+        <section className="card stack" style={{ gap: 'var(--s-4)' }} aria-labelledby="q">
+          <div className="qhead">
+            <span>Over {target.over + 1}{target.innings === 2 ? ', 2nd innings' : ''}</span>
+            {secs !== null && !existing && <span className="num"><Clock size={13} aria-hidden="true" /> closes in {secs} s</span>}
+          </div>
+          <h2 id="q" className="qtitle">How many runs will {batName || 'the batting side'} score?</h2>
+          <div className="buckets" role="group" aria-label="Runs in the over">
+            {BUCKETS.map((b) => (
+              <button key={b.id} type="button" className="bucket" aria-pressed={chosen === b.id} disabled={!!existing} onClick={() => setPick(b.id)}>
+                {chosen === b.id && <span className="bucket__tick"><Check size={12} aria-hidden="true" /></span>}
+                <b className="num">{b.id}</b><small>{b.label}</small>
+              </button>
+            ))}
+          </div>
+          {existing
+            ? <p className="qhint qhint--ok"><CheckCircle2 size={16} aria-hidden="true" />Locked in. Points land when the over ends.</p>
+            : user
+              ? <button type="button" className="btn btn--primary btn--block" disabled={!pick || busy} onClick={submit}>{busy ? 'Locking in…' : pick ? `Lock in ${pick}` : 'Choose a range'}</button>
+              : <button type="button" className="btn btn--primary btn--block" onClick={() => openAuth('signup')}><LogIn size={18} aria-hidden="true" />Sign in to predict</button>}
+          <p className="ptsline">10 points for the right range, 3 if you're one range off</p>
+        </section>
+      ) : (
+        <div className="group"><Empty icon={Hourglass} title="Next match starts soon">The simulator restarts with a fresh match in a few seconds. Predictions open for its first over.</Empty></div>
       )}
 
-      <section className="kcard fanp">
-        <div className="fanp__h"><h2><BarChart3 size={22} aria-hidden="true" />Fan predictions</h2><span>{total.toLocaleString()} fan{total === 1 ? '' : 's'}</span></div>
-        {BUCKETS.map((b) => {
-          const pct = total ? Math.round(((counts?.[b.id] || 0) / total) * 100) : 0;
-          return <div key={b.id} className="fanp__row"><b>{b.id}</b><span>{b.label}</span><span className="fanp__bar"><span style={{ width: `${pct}%` }} /></span><b className="num">{pct}%</b></div>;
-        })}
-      </section>
+      {target && <Split total={total} rows={BUCKETS.map((b) => ({ id: b.id, n: counts?.[b.id] || 0 }))} />}
 
-      {user && <Stats points={stats?.points ?? mine.me?.points} rank={stats?.rank ?? mine.me?.rank} accuracy={stats?.accuracy} />}
+      {user && <Stats items={[{ label: 'Points', value: points }, { label: 'Rank', value: rank ? `#${rank}` : '-' }, { label: 'Accuracy', value: `${stats?.accuracy ?? 0}%` }]} />}
 
       {user && (
-        <section className="kcard recent">
-          <div className="bprev__h"><h2><History size={22} aria-hidden="true" />Recent predictions</h2><Link to="/profile" className="sechead__link">View all <ArrowRight size={16} aria-hidden="true" /></Link></div>
-          {mine.predictions.length ? (
-            <ul>{mine.predictions.slice(0, 5).map((p) => (
-              <li key={keyOf(p)}>
-                <span>Over {p.over + 1} · {p.actualRuns !== null && p.actualRuns !== undefined ? `${p.actualRuns} runs` : p.bucket}</span>
-                {p.status === 'open' ? <span className="res res--open"><CircleDot size={14} aria-hidden="true" />Pending</span>
-                  : p.points === 10 ? <span className="res res--ok"><CheckCircle2 size={14} aria-hidden="true" />Correct</span>
-                    : p.points === 3 ? <span className="res res--close"><CheckCircle2 size={14} aria-hidden="true" />Close</span>
-                      : <span className="res res--no"><XCircle size={14} aria-hidden="true" />{p.status === 'void' ? 'Void' : 'Missed'}</span>}
-                <b className="num">{p.status === 'scored' ? `+${p.points} pts` : ''}</b>
-              </li>
-            ))}</ul>
-          ) : <p className="muted pad">Your calls show here once you predict.</p>}
-        </section>
+        <Section title="Your recent calls" action={mine.predictions.length ? <TextLink to="/profile">See all</TextLink> : null}>
+          <div className="group">
+            {mine.predictions.length ? mine.predictions.slice(0, 5).map((p) => (
+              <div key={keyOf(p)} className="row">
+                <span className="row__main"><span className="row__title">Over {p.over + 1}: you said {p.bucket}</span><span className="row__meta">{p.actualRuns !== null && p.actualRuns !== undefined ? `It went for ${p.actualRuns}` : 'Over still to finish'}</span></span>
+                <span className="row__end"><Result status={p.status} points={p.points} />{p.status === 'scored' && p.points > 0 && <b className="num" style={{ marginLeft: 8 }}>+{p.points}</b>}</span>
+              </div>
+            )) : <Empty small title="No calls yet">Your predictions show here.</Empty>}
+          </div>
+        </Section>
       )}
 
-      <Board rows={m.leaderboard || []} user={user} />
+      <Board rows={m.leaderboard || []} user={user} to="/leaderboard" />
     </>
   );
 }
@@ -165,8 +173,8 @@ function LivePredict({ v, views, openMatch }) {
   const load = useCallback(async () => {
     if (!v) return;
     try { setPicks(await api(`/real/${encodeURIComponent(v.id)}/picks`)); } catch { setPicks(null); }
-    if (user) { try { setMe(await api('/real/picks/me')); } catch { /* ignore */ } }
-    try { setBoard((await api('/real/picks/board')).leaderboard); } catch { /* ignore */ }
+    if (user) { try { setMe(await api('/real/picks/me')); } catch { /* keep last */ } }
+    try { setBoard((await api('/real/picks/board')).leaderboard); } catch { /* keep last */ }
   }, [v?.id, user]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setSel(null); load(); }, [load]);
 
@@ -176,81 +184,77 @@ function LivePredict({ v, views, openMatch }) {
     setBusy(true);
     try {
       await api(`/real/${encodeURIComponent(v.id)}/pick`, { method: 'POST', body: { team: sel } });
-      toast(`Locked in ${sel}. ${v.state === 'upcoming' ? '10' : '5'} points if they win.`, 'ok');
+      toast(`Picked ${sel}. ${v.state === 'upcoming' ? '10' : '5'} points if they win.`, 'ok');
       setSel(null);
       load();
     } catch (e) { toast(e.message, 'err'); } finally { setBusy(false); }
   }
 
-  const open = views.filter((x) => x.state !== 'result' && x.id !== v?.id).slice(0, 6);
-  if (!v) return <div className="kcard"><Empty icon={Target} title="Pick a match first"><Link to="/matches" className="link">Browse matches</Link></Empty></div>;
+  const more = views.filter((x) => x.state !== 'result' && x.id !== v?.id).slice(0, 5);
+  if (!v) return <div className="group"><Empty icon={Target} title="Choose a match to pick a winner" action={<Link to="/matches" className="btn btn--primary">Browse matches</Link>} /></div>;
   const mine = picks?.mine;
   const chosen = sel || mine?.team;
   const total = picks?.total || 0;
   const closed = v.state === 'result';
   const settled = me ? me.settled : 0;
+  const rank = user ? board.find((r) => r.userId === Number(user.id))?.rank : null;
 
   return (
     <>
-      <section className="kcard predict2">
-        <div className="predict2__over"><span className="predict2__ball" aria-hidden="true" />{closed ? 'Match over' : v.state === 'live' ? 'Live now · late pick' : 'Before the start'}</div>
-        <h2>{closed ? (picks?.winner ? `${picks.winner} won` : v.status) : 'Who will win this match?'}</h2>
-        <p className="predict2__hint"><Lock size={15} aria-hidden="true" />{closed ? 'Picks are closed for this match' : v.state === 'live' ? 'Picks made during the match score 5 points' : 'Picks before the start score 10 points'}</p>
-        <div className="predict2__buckets predict2__buckets--2" role="group" aria-label="Pick the winner">
+      <section className="card stack" style={{ gap: 'var(--s-4)' }} aria-labelledby="q">
+        <div className="qhead"><span>{closed ? 'Match over' : v.state === 'live' ? 'In play: 5 points' : 'Before the start: 10 points'}</span></div>
+        <h2 id="q" className="qtitle">{closed ? (picks?.winner ? `${picks.winner} won` : v.status || 'Match over') : 'Who will win?'}</h2>
+        <div className="buckets buckets--2" role="group" aria-label="Pick the winner">
           {v.teams.map((t) => (
-            <button key={t.name} type="button" className={`pbucket pbucket--team ${picks?.winner === t.name ? 'is-winner' : ''}`} aria-pressed={chosen === t.name} disabled={closed} onClick={() => setSel(t.name)}>
-              {chosen === t.name && <span className="pbucket__tick"><Check size={14} aria-hidden="true" /></span>}
-              <TeamBadge team={t} size={44} /><b>{t.short}</b><small>{t.name}</small>
+            <button key={t.name} type="button" className={`bucket ${picks?.winner === t.name ? 'is-winner' : ''}`} aria-pressed={chosen === t.name} disabled={closed} onClick={() => setSel(t.name)}>
+              {chosen === t.name && <span className="bucket__tick"><Check size={12} aria-hidden="true" /></span>}
+              <TeamLogo team={t} size={36} /><b>{t.short}</b><small>{t.name}</small>
             </button>
           ))}
         </div>
+        {mine && !sel && (
+          <p className={`qhint ${mine.status === 'won' ? 'qhint--ok' : ''}`}>
+            {mine.status === 'won' ? <><CheckCircle2 size={16} aria-hidden="true" />You picked {mine.team}: +{mine.points} points</>
+              : mine.status === 'lost' ? <>You picked {mine.team}. No points this time.</>
+                : mine.status === 'void' ? <>No result, so your pick is void.</>
+                  : <><Clock size={16} aria-hidden="true" />You picked {mine.team}. Waiting for the result.</>}
+          </p>
+        )}
         {!closed && (user
-          ? <button type="button" className="btn btn--primary btn--block btn--lg" disabled={!sel || busy || sel === mine?.team} onClick={submit}>{busy ? 'Submitting...' : mine ? 'Change my pick' : 'Submit prediction'}</button>
-          : <button type="button" className="btn btn--primary btn--block btn--lg" onClick={() => openAuth('signup')}><LogIn size={18} aria-hidden="true" />Sign in to pick</button>)}
-        <p className="predict2__rules"><Trophy size={16} aria-hidden="true" />10 pts before the start · 5 pts once live</p>
+          ? <button type="button" className="btn btn--primary btn--block" disabled={!sel || busy || sel === mine?.team} onClick={submit}>{busy ? 'Saving…' : sel ? (mine ? `Change pick to ${v.teams.find((t) => t.name === sel)?.short}` : `Pick ${v.teams.find((t) => t.name === sel)?.short}`) : mine ? 'Tap a team to change your pick' : 'Choose a team'}</button>
+          : <button type="button" className="btn btn--primary btn--block" onClick={() => openAuth('signup')}><LogIn size={18} aria-hidden="true" />Sign in to pick</button>)}
+        <p className="ptsline">You can change your pick until the match ends</p>
       </section>
 
-      {mine && (
-        <div className="kcard yourpick">
-          <span><Target size={20} aria-hidden="true" />Your pick: <b>{mine.team}</b></span>
-          <span className="yourpick__sep" />
-          <span>{mine.status === 'won' ? <span className="res res--ok"><CheckCircle2 size={14} aria-hidden="true" />+{mine.points} pts</span> : mine.status === 'lost' ? <span className="res res--no"><XCircle size={14} aria-hidden="true" />No points</span> : mine.status === 'void' ? 'Void (no result)' : <><Clock size={18} aria-hidden="true" />Waiting for the result</>}</span>
-        </div>
-      )}
+      <Split total={total} rows={(picks?.counts || v.teams.map((t) => ({ team: t.name, n: 0 }))).map((c) => ({ id: v.teams.find((x) => x.name === c.team)?.short || c.team, n: c.n }))} />
 
-      <section className="kcard fanp">
-        <div className="fanp__h"><h2><BarChart3 size={22} aria-hidden="true" />Fan predictions</h2><span>{total.toLocaleString()} fan{total === 1 ? '' : 's'}</span></div>
-        {(picks?.counts || v.teams.map((t) => ({ team: t.name, n: 0 }))).map((c) => {
-          const pct = total ? Math.round((c.n / total) * 100) : 0;
-          const t = v.teams.find((x) => x.name === c.team);
-          return <div key={c.team} className="fanp__row"><b>{t?.short || c.team}</b><span>{c.team}</span><span className="fanp__bar"><span style={{ width: `${pct}%` }} /></span><b className="num">{pct}%</b></div>;
-        })}
-      </section>
-
-      {user && me && <Stats points={me.points} rank={board.find((r) => r.userId === Number(user.id))?.rank} accuracy={settled ? Math.round((me.won / settled) * 100) : 0} />}
+      {user && me && <Stats items={[{ label: 'Points', value: me.points }, { label: 'Rank', value: rank ? `#${rank}` : '-' }, { label: 'Accuracy', value: `${settled ? Math.round((me.won / settled) * 100) : 0}%` }]} />}
 
       {user && me?.picks?.length > 0 && (
-        <section className="kcard recent">
-          <div className="bprev__h"><h2><History size={22} aria-hidden="true" />Recent predictions</h2></div>
-          <ul>{me.picks.slice(0, 5).map((p) => (
-            <li key={p.matchId}>
-              <span>{p.match} · <b>{p.team}</b><small> {ago(p.at)}</small></span>
-              {p.status === 'won' ? <span className="res res--ok"><CheckCircle2 size={14} aria-hidden="true" />Correct</span> : p.status === 'lost' ? <span className="res res--no"><XCircle size={14} aria-hidden="true" />Wrong</span> : p.status === 'void' ? <span className="res res--open">Void</span> : <span className="res res--open"><CircleDot size={14} aria-hidden="true" />Pending</span>}
-              <b className="num">{p.points ? `+${p.points} pts` : ''}</b>
-            </li>
-          ))}</ul>
-        </section>
+        <Section title="Your recent picks">
+          <div className="group">
+            {me.picks.slice(0, 5).map((p) => (
+              <div key={p.matchId} className="row">
+                <span className="row__main"><span className="row__title">{p.team}</span><span className="row__meta">{p.match}, {ago(p.at)}</span></span>
+                <span className="row__end"><Result status={p.status} points={p.points} />{p.points ? <b className="num" style={{ marginLeft: 8 }}>+{p.points}</b> : null}</span>
+              </div>
+            ))}
+          </div>
+        </Section>
       )}
 
-      {open.length > 0 && (
-        <section className="kcard list2">
-          <div className="bprev__h pad"><h2><Target size={22} aria-hidden="true" />More matches to pick</h2></div>
-          {open.map((x) => (
-            <button key={x.id} type="button" className="list2__row" onClick={() => openMatch(x.id, '/predict')}>
-              <TeamBadge team={x.teams[0]} size={28} /><span className="list2__name"><span><b>{x.teams[0].short}</b> vs <b>{x.teams[1].short}</b></span><small>{x.state === 'live' ? 'Live · 5 pts' : 'Upcoming · 10 pts'}</small></span><TeamBadge team={x.teams[1]} size={28} />
-            </button>
-          ))}
-        </section>
+      {more.length > 0 && (
+        <Section title="More matches to pick">
+          <div className="group">
+            {more.map((x) => (
+              <button key={x.id} type="button" className="row" onClick={() => openMatch(x.id, '/predict')}>
+                <TeamLogo team={x.teams[0]} size={24} />
+                <span className="row__main"><span className="row__title">{x.teams[0].short} v {x.teams[1].short}</span><span className="row__meta">{x.state === 'live' ? 'In play, 5 points' : 'Upcoming, 10 points'}</span></span>
+                <TeamLogo team={x.teams[1]} size={24} />
+              </button>
+            ))}
+          </div>
+        </Section>
       )}
 
       <Board rows={board} user={user} to="/leaderboard?board=picks" />
@@ -261,7 +265,7 @@ function LivePredict({ v, views, openMatch }) {
 export default function Predict({ mode, v, views, m, overTick, openMatch }) {
   return (
     <div className="page page--narrow">
-      <PageTitle title="Predictions" sub="Make your call. Earn points." />
+      <PageHeader title="Predict" sub={mode === 'demo' ? 'Call the runs in each over' : 'Pick the winner of each match'} />
       <MatchSwitch v={v} to={mode === 'demo' ? '/scorecard' : '/matches'} />
       {mode === 'demo' ? <DemoPredict m={m} v={v} overTick={overTick} /> : <LivePredict v={v} views={views} openMatch={openMatch} />}
     </div>

@@ -1,37 +1,41 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Star, BarChart3, Handshake, Trophy, RotateCw, Sparkles, CalendarDays, Coins } from 'lucide-react';
+import { Star, BarChart3, RotateCw } from 'lucide-react';
 import { usePrefs } from '../hooks/usePrefs.jsx';
-import { Empty } from '../components/ui.jsx';
-import { ago, fmtDate } from '../components/kit.jsx';
-import { MatchHero, PageTitle, SourceChips, BatIcon, BallIcon, StatePill } from '../components/match-ui.jsx';
+import { navigate } from '../router.jsx';
+import { PageHeader, Section, Segmented, Empty } from '../components/ui.jsx';
+import { ScoreCard, SourceChips } from '../components/match.jsx';
+import Commentary from '../components/Commentary.jsx';
 import { winEstimate, projectedTotal } from '../lib/match.js';
+import { ago, fmtDate } from '../lib/format.js';
 
 const num = (x) => (x === null || x === undefined ? '-' : x);
+const ORD = ['1st', '2nd', '3rd', '4th'];
 
-/** Both sources -> one innings shape. */
 function demoInnings(card, teamName) {
   return (card?.innings || []).map((inn) => ({
     key: `d${inn.number}`,
     team: teamName(inn.battingTeam),
+    short: inn.battingTeam,
     total: { runs: inn.runs, wickets: inn.wickets, overs: inn.overs },
     batting: inn.batting.map((b) => ({ name: b.name, how: b.out || (inn.complete ? 'not out' : 'batting'), runs: b.runs, balls: b.balls, fours: b.fours, sixes: b.sixes, sr: b.strikeRate, atCrease: !inn.complete && (inn.striker === b.name || inn.nonStriker === b.name), striker: !inn.complete && inn.striker === b.name })),
-    bowling: inn.bowling.map((b) => ({ name: b.name, overs: b.overs, maidens: null, runs: b.runs, wickets: b.wickets, economy: b.economy, dots: b.dots })),
-    extras: { total: inn.extras?.total ?? 0, text: `w ${inn.extras?.wides ?? 0}, nb ${inn.extras?.noballs ?? 0}` },
+    bowling: inn.bowling.map((b) => ({ name: b.name, overs: b.overs, maidens: null, runs: b.runs, wickets: b.wickets, economy: b.economy })),
+    extras: { total: inn.extras?.total ?? 0, text: `wd ${inn.extras?.wides ?? 0}, nb ${inn.extras?.noballs ?? 0}` },
     fow: inn.fallOfWickets || [],
     partnership: inn.complete ? null : inn.partnership,
     overRuns: inn.overRuns || [],
     current: !inn.complete,
   }));
 }
-function realInnings(sc) {
+function realInnings(sc, teams) {
   return (sc?.innings || []).map((inn, i) => {
     const e = inn.extras || null;
     const total = e ? (e.r ?? e.total ?? Object.values(e).filter((x) => typeof x === 'number').reduce((a, b) => a + b, 0)) : null;
     const text = e ? Object.entries(e).filter(([k, val]) => k !== 'r' && k !== 'total' && typeof val === 'number').map(([k, val]) => `${k} ${val}`).join(', ') : '';
+    const t = teams.find((x) => x.name.toLowerCase() === String(inn.team || '').toLowerCase());
     return {
       key: `r${i}`,
       team: inn.team,
-      label: inn.inning,
+      short: t?.short || inn.team,
       total: inn.total,
       batting: inn.batting.map((b) => ({ ...b, how: b.dismissal, atCrease: /not out|batting/i.test(b.dismissal || '') && i === sc.innings.length - 1, striker: false })),
       bowling: inn.bowling,
@@ -44,161 +48,143 @@ function realInnings(sc) {
 }
 
 function insights(innings, v) {
-  const bats = innings.flatMap((inn) => inn.batting.map((b) => ({ ...b, team: inn.team }))).filter((b) => b.runs !== null && b.runs !== undefined);
-  const bowls = innings.flatMap((inn) => inn.bowling.map((b) => ({ ...b, team: inn.team }))).filter((b) => b.wickets !== null && b.wickets !== undefined);
+  const bats = innings.flatMap((inn) => inn.batting.map((b) => ({ ...b, team: inn.short }))).filter((b) => b.runs !== null && b.runs !== undefined);
+  const bowls = innings.flatMap((inn) => inn.bowling.map((b) => ({ ...b, team: inn.short }))).filter((b) => b.wickets !== null && b.wickets !== undefined);
   const top = [...bats].sort((a, b) => b.runs - a.runs || (a.balls ?? 0) - (b.balls ?? 0))[0];
   const best = [...bowls].sort((a, b) => b.wickets - a.wickets || a.runs - b.runs)[0];
   const fastest = bats.filter((b) => (b.balls ?? 0) >= 10).sort((a, b) => (b.runs / b.balls) - (a.runs / a.balls))[0];
   const tight = bowls.filter((b) => parseFloat(b.overs) >= 2 && b.economy !== null && b.economy !== undefined).sort((a, b) => a.economy - b.economy)[0];
-  const quiet = bats.filter((b) => (b.balls ?? 0) >= 8).sort((a, b) => (a.runs / a.balls) - (b.runs / b.balls))[0];
   const out = [];
-  if (top) out.push({ k: 'Top scorer', v: `${top.name} ${top.runs}${top.balls !== null ? ` (${top.balls})` : ''}`, s: top.team });
-  if (best && best.wickets > 0) out.push({ k: 'Best bowler', v: `${best.name} ${best.wickets}/${best.runs}`, s: `${best.overs} ov` });
-  if (fastest && fastest.name !== top?.name) out.push({ k: 'Fastest scoring', v: `${fastest.name}`, s: `SR ${((fastest.runs * 100) / fastest.balls).toFixed(1)}` });
+  if (top) out.push({ k: 'Top scorer', v: `${top.name} ${top.runs}${top.balls !== null && top.balls !== undefined ? ` (${top.balls})` : ''}`, s: top.team });
+  if (best && best.wickets > 0) out.push({ k: 'Best bowling', v: `${best.name} ${best.wickets}/${best.runs}`, s: `${best.overs} ov` });
+  if (fastest && fastest.name !== top?.name) out.push({ k: 'Fastest scoring', v: fastest.name, s: `SR ${((fastest.runs * 100) / fastest.balls).toFixed(1)}` });
   if (tight) out.push({ k: 'Most economical', v: tight.name, s: `${Number(tight.economy).toFixed(2)} an over` });
-  if (quiet && quiet.name !== fastest?.name && quiet.name !== top?.name) out.push({ k: 'Slowest scoring', v: quiet.name, s: `SR ${((quiet.runs * 100) / quiet.balls).toFixed(1)}` });
   const proj = v?.state === 'live' && !v.target ? projectedTotal(v) : null;
   if (proj) out.push({ k: 'Projected total', v: String(proj), s: 'at the current rate' });
   const est = winEstimate(v);
-  if (est) out.push({ k: 'Win estimate', v: `${est.team.short || est.team.name} ${est.pct}%`, s: 'run rate & wickets' });
+  if (est) out.push({ k: 'Win estimate', v: `${est.team.short || est.team.name} ${est.pct}%`, s: 'run-rate model' });
   return out;
 }
 
-export default function Scorecard({ mode, v, detail, teamName }) {
+export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
   const { isFollowing, toggleFollow } = usePrefs();
-  const innings = useMemo(() => (mode === 'demo' ? demoInnings(v?.card, teamName) : realInnings(detail?.data?.scorecard)), [mode, v?.card, detail?.data, teamName]);
-  const [tab, setTab] = useState(null);
-  const active = innings.find((i) => i.key === tab) || innings[innings.length - 1];
-  useEffect(() => { setTab(null); }, [v?.id, innings.length]);
+  const innings = useMemo(() => (mode === 'demo' ? demoInnings(v?.card, teamName) : realInnings(detail?.data?.scorecard, v?.teams || [])), [mode, v?.card, v?.teams, detail?.data, teamName]);
+  const [inn, setInn] = useState(null);
+  const [view, setView] = useState(() => (new URLSearchParams(location.search).get('tab') === 'commentary' ? 'commentary' : 'card'));
+  const active = innings.find((i) => i.key === inn) || innings[innings.length - 1];
+  useEffect(() => { setInn(null); }, [v?.id, innings.length]);
+  const pickView = (x) => { setView(x); navigate(x === 'commentary' ? '/scorecard?tab=commentary' : location.pathname, { replace: true }); };
 
   if (!v) {
     return (
       <div className="page">
-        <PageTitle title="Scorecard" back />
-        <div className="kcard"><Empty icon={BarChart3} title={detail?.error || 'Pick a match first'}>Open a match from the list to see its scorecard.</Empty></div>
+        <PageHeader title="Scorecard" back />
+        <div className="group"><Empty icon={BarChart3} title={detail?.error || 'Choose a match first'} action={<button type="button" className="btn btn--primary" onClick={() => navigate('/matches')}>Browse matches</button>}>Open any match to see its full scorecard.</Empty></div>
       </div>
     );
   }
   const ins = insights(innings, v);
   const reason = detail?.data?.reason;
-  const top = active ? [...active.batting].filter((b) => b.runs !== null).sort((a, b) => b.runs - a.runs)[0] : null;
+  const toss = detail?.data?.scorecard?.toss;
+  const top = active ? [...active.batting].filter((b) => b.runs !== null && b.runs !== undefined).sort((a, b) => b.runs - a.runs)[0] : null;
+  const extra = (v.target || toss || (v.startsAt && v.state !== 'live')) ? (
+    <p className="score__extra">
+      {v.target ? <span>Target <b className="num">{v.target}</b></span> : null}
+      {toss ? <span>{toss.winner} chose to {toss.choice}</span> : null}
+      {v.startsAt && v.state !== 'live' ? <span>{fmtDate(v.startsAt)}</span> : null}
+    </p>
+  ) : null;
+
+  const tables = !active ? (
+    <div className="group">
+      <Empty icon={BarChart3} title={v.state === 'upcoming' || reason === 'not_started' ? 'The scorecard appears once play starts' : reason === 'quota' ? 'Detailed scorecard paused for today' : detail?.loading ? 'Loading the scorecard' : 'No detailed scorecard for this match'}>
+        {reason === 'quota' ? 'The score above stays live. Detailed cards return after the daily data reset.' : v.status}
+      </Empty>
+    </div>
+  ) : (
+    <>
+      {innings.length > 1 && <Segmented label="Innings" value={active.key} onChange={setInn} options={innings.map((x, i) => ({ id: x.key, label: `${x.short}, ${ORD[i] || `${i + 1}th`}` }))} />}
+      <Section title="Batting">
+        <div className="group tbl-wrap tbl-cap">
+          <table className="tbl">
+            <thead><tr><th scope="col">Batter</th><th scope="col" className="w-r">R</th><th scope="col" className="w-b">B</th><th scope="col" className="w-4 hide-xs">4s</th><th scope="col" className="w-4 hide-xs">6s</th><th scope="col" className="w-sr">SR</th></tr></thead>
+            <tbody>
+              {active.batting.map((b) => (
+                <tr key={b.name} className={b.atCrease ? 'is-crease' : ''}>
+                  <td><span className="who"><b>{b.name}{b.striker ? ' *' : ''}{top?.name === b.name && b.runs > 0 && <Star size={12} className="bat" fill="currentColor" aria-label="Top scorer" />}</b><small>{b.how || ''}</small></span></td>
+                  <td className="n">{num(b.runs)}</td><td>{num(b.balls)}</td><td className="hide-xs">{num(b.fours)}</td><td className="hide-xs">{num(b.sixes)}</td>
+                  <td>{b.sr !== null && b.sr !== undefined ? Number(b.sr).toFixed(1) : '-'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {active.extras && <div className="tbl__foot"><span>Extras</span><span className="num"><b>{active.extras.total}</b> {active.extras.text && <small>({active.extras.text})</small>}</span></div>}
+          {active.total && <div className="tbl__foot tbl__foot--total"><span>Total</span><span className="num">{active.total.runs}{active.total.wickets !== null && active.total.wickets < 10 ? `/${active.total.wickets}` : ''}{active.total.overs !== null && active.total.overs !== undefined ? <small style={{ fontWeight: 500 }}> ({active.total.overs} ov)</small> : ''}</span></div>}
+        </div>
+      </Section>
+      <Section title="Bowling">
+        <div className="group tbl-wrap tbl-cap">
+          <table className="tbl">
+            <thead><tr><th scope="col">Bowler</th><th scope="col" className="w-o">O</th><th scope="col" className="w-r hide-xs">M</th><th scope="col" className="w-r">R</th><th scope="col" className="w-r">W</th><th scope="col" className="w-e">Econ</th></tr></thead>
+            <tbody>
+              {active.bowling.map((b) => (
+                <tr key={b.name}><td><span className="who"><b>{b.name}</b></span></td><td>{num(b.overs)}</td><td className="hide-xs">{num(b.maidens)}</td><td>{num(b.runs)}</td><td className="n">{num(b.wickets)}</td><td>{b.economy !== null && b.economy !== undefined ? Number(b.economy).toFixed(2) : '-'}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Section>
+      {(active.partnership || active.fow.length > 0 || active.overRuns.length > 0) && (
+        <Section title="Innings progress">
+          <div className="card stack">
+            {active.partnership && <div><p className="subhead">Current partnership</p><p className="num"><b>{active.partnership.runs}</b> runs from {active.partnership.balls} balls</p></div>}
+            {active.fow.length > 0 && <div><p className="subhead">Fall of wickets</p><p className="fow">{active.fow.map((w) => <span key={w.wicket} className="num"><b>{w.runs}/{w.wicket}</b> {w.batter} ({w.overs})</span>)}</p></div>}
+            {active.overRuns.length > 0 && <div><p className="subhead">Runs per over</p><div className="obo">{active.overRuns.map((r, i) => <span key={i} className={i === active.overRuns.length - 1 && active.current ? 'is-now' : ''}><small>Ov {i + 1}</small><b className="num">{r}</b></span>)}</div></div>}
+          </div>
+        </Section>
+      )}
+    </>
+  );
 
   return (
     <div className="page">
-      <PageTitle back title="Scorecard" sub={`${v.teams[0].name} vs ${v.teams[1].name}${v.series ? ` · ${v.series}` : ''}${v.format ? ` · ${v.format}` : ''}`} right={<StatePill state={v.state} />} />
+      <PageHeader back title="Scorecard" sub={`${v.teams[0].short} v ${v.teams[1].short}${v.format ? `, ${v.format}` : ''}${v.series ? `, ${v.series}` : ''}`} />
       <div className="cols">
-        <div className="cols__main">
-          <MatchHero v={v}>
-            {(v.target || detail?.data?.scorecard?.toss || (v.startsAt && v.state !== 'live')) && (
-              <p className="hero2__extra">
-                {v.target ? <span>Target <b className="num">{v.target}</b></span> : null}
-                {detail?.data?.scorecard?.toss ? <span><Coins size={13} aria-hidden="true" />{detail.data.scorecard.toss.winner} chose to {detail.data.scorecard.toss.choice}</span> : null}
-                {v.startsAt && v.state !== 'live' ? <span><CalendarDays size={13} aria-hidden="true" />{fmtDate(v.startsAt)}</span> : null}
-              </p>
-            )}
+        <div>
+          <ScoreCard v={v} fresh={fresh} detail={false} extra={extra}>
             {v.kind === 'real' && (
-              <div className="follow-row">
+              <div className="score__actions">
                 {v.teams.map((t) => (
-                  <button key={t.name} type="button" className={`followbtn ${isFollowing(t.name) ? 'is-on' : ''}`} onClick={() => toggleFollow(t.name)} aria-pressed={isFollowing(t.name)}>
-                    <Star size={14} aria-hidden="true" fill={isFollowing(t.name) ? 'currentColor' : 'none'} />{isFollowing(t.name) ? 'Following' : 'Follow'} {t.short}
+                  <button key={t.name} type="button" className="btn btn--secondary btn--sm" onClick={() => toggleFollow(t.name)} aria-pressed={isFollowing(t.name)}>
+                    <Star size={14} aria-hidden="true" fill={isFollowing(t.name) ? 'currentColor' : 'none'} />{isFollowing(t.name) ? `Following ${t.short}` : `Follow ${t.short}`}
                   </button>
                 ))}
               </div>
             )}
-          </MatchHero>
-
-          {innings.length > 1 && (
-            <div className="itabs" role="tablist" aria-label="Innings">
-              {innings.map((inn, i) => (
-                <button key={inn.key} type="button" role="tab" aria-selected={active?.key === inn.key} className="itab" onClick={() => setTab(inn.key)}>
-                  {inn.team} {i === 0 ? '1st' : i === 1 ? '2nd' : i === 2 ? '3rd' : `${i + 1}th`} Innings
-                </button>
-              ))}
-            </div>
-          )}
-
-          {!active ? (
-            <div className="kcard">
-              <Empty icon={BarChart3} title={v.state === 'upcoming' || reason === 'not_started' ? 'The scorecard appears once play starts' : reason === 'quota' ? 'Scorecard paused to save the daily data limit' : detail?.loading ? 'Loading scorecard' : 'No detailed scorecard for this match'}>
-                {reason === 'quota' ? 'The scores above are still live. Detailed cards come back after the daily reset.' : v.status}
-              </Empty>
-            </div>
-          ) : (
-            <>
-              <section className="kcard tbl">
-                <h2 className="tbl__h"><BatIcon />Batting</h2>
-                <div className="tbl__scroll">
-                  <table className="ktable">
-                    <thead><tr><th scope="col">Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead>
-                    <tbody>
-                      {active.batting.map((b) => (
-                        <tr key={b.name} className={b.atCrease ? 'is-crease' : ''}>
-                          <td className="nm">{top?.name === b.name && b.runs > 0 && <Star className="nm__star" size={16} fill="currentColor" aria-label="Top scorer" />}<b>{b.name}{b.striker ? '*' : ''}</b><small>{b.how || ''}</small></td>
-                          <td className="num"><b>{num(b.runs)}</b></td><td className="num">{num(b.balls)}</td><td className="num">{num(b.fours)}</td><td className="num">{num(b.sixes)}</td>
-                          <td className="num">{b.sr !== null && b.sr !== undefined ? Number(b.sr).toFixed(2) : '-'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                {active.extras && <div className="tbl__extras"><span>Extras</span><b className="num">{active.extras.total} {active.extras.text && <small>({active.extras.text})</small>}</b></div>}
-                {active.total && <div className="tbl__total"><b>{active.team}</b><b className="num">{active.total.runs}{active.total.wickets !== null && active.total.wickets < 10 ? `/${active.total.wickets}` : ''}{active.total.overs !== null && active.total.overs !== undefined ? ` · ${active.total.overs} overs` : ''}</b></div>}
-              </section>
-
-              {active.partnership && (
-                <div className="kcard pship2">
-                  <span>{active.batting.filter((b) => b.atCrease).map((b) => `${b.name} ${b.runs}${b.striker ? '*' : ''}`).join(' · ')}</span>
-                  <span>Partnership: <b className="num">{active.partnership.runs} ({active.partnership.balls})</b></span>
-                </div>
-              )}
-
-              <section className="kcard tbl">
-                <h2 className="tbl__h"><BallIcon />Bowling</h2>
-                <div className="tbl__scroll">
-                  <table className="ktable">
-                    <thead><tr><th scope="col">Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>ECON</th></tr></thead>
-                    <tbody>
-                      {active.bowling.map((b) => (
-                        <tr key={b.name}><td className="nm"><b>{b.name}</b></td><td className="num">{num(b.overs)}</td><td className="num">{num(b.maidens)}</td><td className="num">{num(b.runs)}</td><td className="num"><b>{num(b.wickets)}</b></td><td className="num">{b.economy !== null && b.economy !== undefined ? Number(b.economy).toFixed(2) : '-'}</td></tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-
-              {(active.fow.length > 0 || active.overRuns.length > 0) && (
-                <section className="kcard fowp">
-                  {active.fow.length > 0 && (
-                    <div>
-                      <h3><Trophy size={18} aria-hidden="true" />Fall of Wickets</h3>
-                      <ol>{active.fow.map((w) => <li key={w.wicket}><span className="num">{w.wicket}</span><b className="num">{w.runs}</b><span>{w.batter}</span><small className="num">({w.overs})</small></li>)}</ol>
-                    </div>
-                  )}
-                  {active.overRuns.length > 0 && (
-                    <div>
-                      <h3><Handshake size={18} aria-hidden="true" />Over by Over</h3>
-                      <div className="obo">{active.overRuns.map((r, i) => <span key={i} className={i === active.overRuns.length - 1 && active.current ? 'is-now' : ''}><b>{i + 1}</b><small className="num">({r})</small></span>)}</div>
-                    </div>
-                  )}
-                </section>
-              )}
-            </>
-          )}
+          </ScoreCard>
+          {mode === 'demo' && <Segmented label="Scorecard view" value={view} onChange={pickView} options={[{ id: 'card', label: 'Scorecard' }, { id: 'commentary', label: 'Commentary' }]} />}
+          {mode === 'demo' && view === 'commentary'
+            ? <Commentary balls={m.balls} summaries={m.summaries} teams={Object.fromEntries((m.match?.teams || []).map((t) => [t.code, t]))} />
+            : tables}
         </div>
-
-        <aside className="cols__side">
-          <section className="kcard aiins">
-            <h2><Sparkles size={20} aria-hidden="true" />Krik AI insights</h2>
+        <div>
+          <Section title="Match insights" note="Worked out from the scorecard. The win estimate is a run-rate model, not AI.">
             {ins.length ? (
-              <ul>{ins.map((x) => <li key={x.k}><span>{x.k}</span><b>{x.v}</b><small>{x.s}</small></li>)}</ul>
-            ) : <p className="muted">Insights appear once the scorecard has numbers.</p>}
-            <SourceChips source={ins.some((x) => x.k === 'Win estimate') ? 'data' : 'data'} asOf={v.asOf} />
-            {ins.some((x) => x.k === 'Win estimate') && <p className="aiins__note">The win estimate is a simple model of run rate and wickets in hand - not a forecast from the AI.</p>}
-          </section>
+              <div className="group">
+                {ins.map((x) => (
+                  <div key={x.k} className="row" style={{ minHeight: 52 }}>
+                    <span className="row__main"><span className="row__meta">{x.k}</span><span className="row__title" style={{ fontWeight: 600 }}>{x.v}</span></span>
+                    <span className="row__end"><small className="muted">{x.s}</small></span>
+                  </div>
+                ))}
+              </div>
+            ) : <div className="group"><Empty small title="Insights appear once the scorecard has numbers" /></div>}
+          </Section>
           {v.kind === 'real' && detail?.data && (
-            <p className="source-line"><button type="button" className="linkbtn" onClick={detail.reload}><RotateCw size={14} aria-hidden="true" />Refresh</button>{detail.data.fetchedAt ? `Scorecard updated ${ago(detail.data.fetchedAt)}` : ''} · CricketData.org</p>
+            <p className="note"><button type="button" onClick={detail.reload}><RotateCw size={12} aria-hidden="true" /> Refresh</button> {detail.data.fetchedAt ? `Scorecard updated ${ago(detail.data.fetchedAt)}.` : ''} Source: CricketData.org.</p>
           )}
-        </aside>
+          {v.asOf && <SourceChips source="data" asOf={v.asOf} />}
+        </div>
       </div>
     </div>
   );

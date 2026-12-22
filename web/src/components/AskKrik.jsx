@@ -1,43 +1,51 @@
-// "Ask Krik AI": the same assistant as a bottom sheet (floating button) or a full page.
-// Summary, "who is batting" and the win estimate are worked out on the device from the
-// match data; everything else goes to the server, which answers only from stored data.
+// Ask Krik: one assistant, used as a sheet from the floating button and as the /ask page.
+// Summary, batting pair and the win estimate are worked out on the device from the score;
+// other questions go to the server, which answers only from stored match data.
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Send, X, FileText, BarChart3, Users, Info, Trophy, Target } from 'lucide-react';
+import { Send, X, Mic, Square, Volume2, Sparkles } from 'lucide-react';
 import { api } from '../api.js';
 import { summarise, battingAnswer, estimateAnswer } from '../lib/match.js';
-import { SourceChips } from './match-ui.jsx';
-import { timeShort } from './ui.jsx';
+import { SourceChips, MatchSwitch } from './match.jsx';
 
-export function SparkIcon({ size = 24 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M10 2.5l1.9 5.6 5.6 1.9-5.6 1.9L10 17.5l-1.9-5.6L2.5 10l5.6-1.9z" fill="currentColor" />
-      <path d="M18 13l.95 2.55L21.5 16.5l-2.55.95L18 20l-.95-2.55L14.5 16.5l2.55-.95z" fill="currentColor" />
-    </svg>
-  );
+const Speech = typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
+
+function promptsFor(v, page) {
+  if (!v) return [];
+  const live = v.state === 'live';
+  const started = v.state !== 'upcoming';
+  const all = {
+    summary: { q: 'Summarise this match', local: 'summary' },
+    batting: { q: 'Who is batting?', local: 'batting' },
+    estimate: { q: 'Who is likely to win?', local: 'estimate' },
+    top: { q: 'Who is the top scorer?' },
+    bowler: { q: 'Who is the best bowler?' },
+    rate: { q: 'What is the required rate?' },
+    sixes: { q: 'How many sixes so far?' },
+    where: { q: 'Where is it being played?' },
+    when: { q: 'When does it start?' },
+  };
+  if (!started) return [all.summary, all.where, all.when];
+  const order = page === 'scorecard' ? ['top', 'bowler', 'summary', 'estimate', 'sixes']
+    : page === 'predict' ? ['estimate', 'summary', 'rate', 'top']
+      : ['summary', live ? 'batting' : 'top', 'estimate', 'top', 'bowler'];
+  const list = [...new Set(order)].map((k) => all[k]).filter((p) => p && (live || p.local !== 'batting'));
+  if (v.kind === 'demo' && live && !list.includes(all.rate)) list.push(all.rate);
+  return list.slice(0, 5);
 }
 
-function promptsFor(v) {
-  const p = [{ q: 'Summarise this match', icon: FileText, local: 'summary' }];
-  if (v?.state === 'live') p.push({ q: 'Who is batting?', icon: Users, local: 'batting' });
-  if (v?.state !== 'upcoming') p.push({ q: 'Who is likely to win?', icon: BarChart3, local: 'estimate' });
-  if (v?.state !== 'upcoming') p.push({ q: 'Who is the top scorer?', icon: Trophy });
-  if (v?.state !== 'upcoming') p.push({ q: 'Best bowler so far?', icon: Target });
-  if (v?.kind === 'demo') p.push({ q: 'What is the required rate?', icon: Info });
-  if (v?.state === 'upcoming') p.push({ q: 'Where is it being played?', icon: Info }, { q: 'When does it start?', icon: Info });
-  return p;
-}
-
-export function AskPanel({ v, autoFocus = false }) {
+export function AskPanel({ v, page, autoFocus = false }) {
   const [q, setQ] = useState('');
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
   const listRef = useRef(null);
   const inputRef = useRef(null);
+  const recRef = useRef(null);
   useEffect(() => { setItems([]); }, [v?.id]);
   useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [items.length, busy]);
-  useEffect(() => { if (autoFocus) setTimeout(() => inputRef.current?.focus(), 250); }, [autoFocus]);
+  useEffect(() => { if (autoFocus) { const t = setTimeout(() => inputRef.current?.focus(), 280); return () => clearTimeout(t); } return undefined; }, [autoFocus]);
+  useEffect(() => () => { recRef.current?.abort(); window.speechSynthesis?.cancel(); }, []);
 
   async function ask(text, local) {
     const question = text.trim();
@@ -45,8 +53,8 @@ export function AskPanel({ v, autoFocus = false }) {
     setQ('');
     const at = Date.now();
     if (local) {
-      const answer = local === 'summary' ? summarise(v) : local === 'batting' ? battingAnswer(v) : estimateAnswer(v);
-      setItems((xs) => [...xs, { q: question, a: answer, source: local === 'estimate' ? 'estimate' : 'data', asOf: v.asOf, at }]);
+      const a = local === 'summary' ? summarise(v) : local === 'batting' ? battingAnswer(v) : estimateAnswer(v);
+      setItems((xs) => [...xs, { q: question, a, source: local === 'estimate' ? 'estimate' : 'data', asOf: v.asOf, at }]);
       return;
     }
     setItems((xs) => [...xs, { q: question, at }]);
@@ -58,81 +66,113 @@ export function AskPanel({ v, autoFocus = false }) {
       const asOf = r.asOf?.overs ? `${r.asOf.overs} overs` : v.asOf;
       setItems((xs) => xs.map((x, i) => (i === xs.length - 1 ? { ...x, a: r.answer, source: r.source, asOf } : x)));
     } catch (e) {
-      setItems((xs) => xs.map((x, i) => (i === xs.length - 1 ? { ...x, a: e.status === 429 ? 'Too many questions - give it a moment.' : 'The assistant is unavailable right now.', source: 'error' } : x)));
+      const a = e.status === 429 ? 'Too many questions in a minute. Try again shortly.' : "Krik couldn't be reached. Try again.";
+      setItems((xs) => xs.map((x, i) => (i === xs.length - 1 ? { ...x, a, source: 'error' } : x)));
     } finally { setBusy(false); }
   }
 
-  const prompts = promptsFor(v);
+  function toggleMic() {
+    if (!Speech) return;
+    if (listening) { recRef.current?.stop(); return; }
+    const rec = new Speech();
+    rec.lang = 'en-IN';
+    rec.interimResults = true;
+    rec.onresult = (e) => {
+      const t = Array.from(e.results).map((r) => r[0].transcript).join('');
+      setQ(t);
+      if (e.results[e.results.length - 1].isFinal) { rec.stop(); ask(t); }
+    };
+    rec.onend = () => setListening(false);
+    rec.onerror = () => setListening(false);
+    recRef.current = rec;
+    setListening(true);
+    rec.start();
+  }
+
+  function speak(text) {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-IN';
+    window.speechSynthesis.speak(u);
+  }
+
+  const prompts = promptsFor(v, page);
+  const bad = (s) => s === 'refusal' || s === 'error';
   return (
-    <div className="askp">
-      <div className="askp__list" ref={listRef} aria-live="polite">
+    <div className="ask">
+      <div className="ask__list" ref={listRef} aria-live="polite">
         {!items.length && (
-          <div className="askp__intro">
-            <span className="askp__try">Try asking:</span>
-            <div className="askp__prompts">
-              {prompts.map((p) => (
-                <button key={p.q} type="button" className="askp__prompt" onClick={() => ask(p.q, p.local)} disabled={!v}>
-                  <p.icon size={16} aria-hidden="true" />{p.q}
-                </button>
-              ))}
-            </div>
+          <div className="ask__prompts">
+            {prompts.map((p) => <button key={p.q} type="button" className="prompt" onClick={() => ask(p.q, p.local)}>{p.q}</button>)}
           </div>
         )}
         {items.map((it, i) => (
-          <div key={i} className="askp__qa">
-            <div className="askp__q"><span>{it.q}</span><small>{timeShort(it.at)}</small></div>
+          <div key={i} className="stack">
+            <div className="bq">{it.q}</div>
             {it.a ? (
-              <div className={`askp__a ${it.source === 'refusal' || it.source === 'error' ? 'is-refusal' : ''}`}>
-                <span className="askp__ai"><SparkIcon size={18} /></span>
-                <div><p>{it.a}</p><SourceChips source={it.source} asOf={it.source === 'refusal' || it.source === 'error' ? null : it.asOf} /></div>
+              <div className={`ba ${bad(it.source) ? 'is-refusal' : ''}`}>
+                <p>{it.a}</p>
+                <div className="ba__foot">
+                  <SourceChips source={it.source} asOf={bad(it.source) ? null : it.asOf} />
+                  {'speechSynthesis' in window && !bad(it.source) && <button type="button" className="iconbtn" onClick={() => speak(it.a)} aria-label="Read answer aloud"><Volume2 size={16} aria-hidden="true" /></button>}
+                </div>
               </div>
-            ) : <div className="askp__a"><span className="askp__ai"><SparkIcon size={18} /></span><div className="typing" aria-label="Thinking"><i /><i /><i /></div></div>}
+            ) : <div className="ba" aria-label="Krik is answering"><span className="typing" aria-hidden="true"><i /><i /><i /></span></div>}
           </div>
         ))}
       </div>
       {items.length > 0 && (
-        <div className="askp__chips">
-          {prompts.slice(0, 4).map((p) => <button key={p.q} type="button" className="askp__chip" onClick={() => ask(p.q, p.local)} disabled={busy}>{p.q}</button>)}
+        <div className="ask__prompts ask__prompts--row">
+          {prompts.slice(0, 4).map((p) => <button key={p.q} type="button" className="prompt" onClick={() => ask(p.q, p.local)} disabled={busy}>{p.q}</button>)}
         </div>
       )}
-      <form className="askp__form" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
-        <input ref={inputRef} className="kinput" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask anything about this match..." maxLength={300} aria-label="Ask about this match" disabled={!v} />
-        <button className="kfab-send" type="submit" disabled={!q.trim() || busy || !v} aria-label="Ask"><Send size={20} aria-hidden="true" /></button>
+      <form className="askform" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
+        <label htmlFor="ask-q" className="sr-only">Ask about this match</label>
+        <input id="ask-q" ref={inputRef} className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={listening ? 'Listening…' : 'Ask about this match'} maxLength={300} autoComplete="off" disabled={!v} />
+        {Speech && <button type="button" className={`roundbtn ${listening ? 'is-on' : ''}`} onClick={toggleMic} aria-pressed={listening} aria-label={listening ? 'Stop listening' : 'Ask by voice'}>{listening ? <Square size={16} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}</button>}
+        <button className="sendbtn" type="submit" disabled={!q.trim() || busy || !v} aria-label="Send question"><Send size={18} aria-hidden="true" /></button>
       </form>
     </div>
   );
 }
 
-/** Floating gold button + bottom sheet. Closing keeps the page and its scroll position. */
-export function AskFab({ v }) {
+export const openAsk = () => window.dispatchEvent(new Event('kb:ask'));
+
+/** Floating button + sheet (right panel on desktop). Knows which page it was opened from. */
+export function AskFab({ v, page, mode }) {
   const [open, setOpen] = useState(false);
+  const btnRef = useRef(null);
   useEffect(() => {
-    const onOpen = () => setOpen(true);
-    window.addEventListener('kb:ask', onOpen);
-    return () => window.removeEventListener('kb:ask', onOpen);
+    const on = () => setOpen(true);
+    window.addEventListener('kb:ask', on);
+    return () => window.removeEventListener('kb:ask', on);
   }, []);
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => e.key === 'Escape' && setOpen(false);
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; btnRef.current?.focus(); };
   }, [open]);
   return (
     <>
-      <button type="button" className="askfab" onClick={() => setOpen(true)} aria-label="Ask Krik AI" aria-haspopup="dialog">
-        <span className="askfab__label">Ask Krik AI</span>
-        <span className="askfab__btn"><SparkIcon size={26} /></span>
+      <button ref={btnRef} type="button" className="fab" onClick={() => setOpen(true)} aria-label="Ask Krik about this match" aria-haspopup="dialog">
+        <Sparkles size={20} aria-hidden="true" /><span className="fab__label">Ask Krik</span>
       </button>
       {open && createPortal(
-        <div className="sheet-wrap" onClick={() => setOpen(false)}>
-          <div className="sheet" role="dialog" aria-modal="true" aria-label="Ask Krik AI" onClick={(e) => e.stopPropagation()}>
+        <div className="scrim scrim--side" onClick={() => setOpen(false)}>
+          <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="ask-title" onClick={(e) => e.stopPropagation()}>
             <span className="sheet__grab" aria-hidden="true" />
             <div className="sheet__head">
-              <span className="sheet__icon"><SparkIcon size={24} /></span>
-              <div><h2>Ask Krik AI</h2><p>{v ? `${v.teams[0].short} vs ${v.teams[1].short} · answers from match data` : 'Pick a match first'}</p></div>
-              <button type="button" className="sheet__x" onClick={() => setOpen(false)} aria-label="Close"><X size={24} aria-hidden="true" /></button>
+              <div><h2 id="ask-title">Ask Krik</h2><p>Answers only from this match's data</p></div>
+              <button type="button" className="iconbtn" onClick={() => setOpen(false)} aria-label="Close"><X size={20} aria-hidden="true" /></button>
             </div>
-            <AskPanel v={v} autoFocus />
+            <div className="sheet__body stack">
+              <MatchSwitch v={v} to={mode === 'demo' ? '/scorecard' : '/matches'} />
+              <AskPanel v={v} page={page} autoFocus />
+            </div>
           </div>
         </div>,
         document.body,
@@ -140,5 +180,3 @@ export function AskFab({ v }) {
     </>
   );
 }
-
-export const openAsk = () => window.dispatchEvent(new Event('kb:ask'));

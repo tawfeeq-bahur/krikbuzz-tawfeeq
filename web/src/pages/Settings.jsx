@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Palette, Bell, BellRing, Star, Info, User, LogOut, Moon, Sun, ShieldCheck, Database } from 'lucide-react';
+import { ChevronRight, Star, X } from 'lucide-react';
 import { api } from '../api.js';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { usePrefs } from '../hooks/usePrefs.jsx';
-import { PageHead, Toggle, Segmented } from '../components/kit.jsx';
-import { useToast } from '../components/ui.jsx';
+import { PageHeader, Section, Toggle, useToast } from '../components/ui.jsx';
 import { Link } from '../router.jsx';
 
 const urlB64 = (s) => Uint8Array.from(atob((s + '='.repeat((4 - (s.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
@@ -43,78 +42,79 @@ export default function Settings({ mode, onSwitchMode }) {
   const push = usePush('demo');
 
   async function onPush() {
-    try { const r = await push.toggle(); toast(r === 'on' ? "Wicket alerts on - we'll ping you when one falls" : 'Wicket alerts off', 'ok'); } catch (e) { toast(e.message || 'Could not change alerts', 'err'); }
+    try { const r = await push.toggle(); toast(r === 'on' ? 'Wicket alerts turned on' : 'Wicket alerts turned off', 'ok'); } catch (e) { toast(e.message || "Alerts couldn't be changed", 'err'); }
   }
 
   return (
-    <>
-      <PageHead kicker="Make it yours" title="Settings" />
-      <div className="settings">
-        <section className="card">
-          <div className="card__head"><h2 className="card__title"><Palette size={18} aria-hidden="true" />Appearance</h2></div>
-          <div className="card__body">
-            <div className="setting">
-              <span className="setting__text"><b>Data</b><small>{mode === 'demo' ? 'Demo simulator: fictional teams, a ball every few seconds' : 'Live data: real matches from CricketData.org'}</small></span>
-              <button type="button" className="btn btn--outline btn--sm" onClick={onSwitchMode}>Switch</button>
-            </div>
-            <Toggle id="rm" label="Reduce motion" hint="Turns off the FOUR / SIX / WICKET bursts and slide-ins" checked={prefs.reduceMotion} onChange={setReduceMotion} />
-          </div>
-        </section>
+    <div className="page page--narrow">
+      <PageHeader title="Settings" />
 
-        <section className="card">
-          <div className="card__head"><h2 className="card__title"><Bell size={18} aria-hidden="true" />In-app notifications</h2></div>
-          <div className="card__body">
-            <Toggle id="n-w" label="Wickets" checked={prefs.notify.wickets} onChange={(v) => setNotify('wickets', v)} />
-            <Toggle id="n-b" label="Fours and sixes" hint="Can be a lot in a big over" checked={prefs.notify.boundaries} onChange={(v) => setNotify('boundaries', v)} />
-            <Toggle id="n-o" label="End of each over" checked={prefs.notify.overs} onChange={(v) => setNotify('overs', v)} />
-            <Toggle id="n-i" label="Innings breaks and results" checked={prefs.notify.innings} onChange={(v) => setNotify('innings', v)} />
-            <Toggle id="n-p" label="Prediction results" hint="When your points land" checked={prefs.notify.predictions} onChange={(v) => setNotify('predictions', v)} />
-          </div>
-        </section>
+      <Section title="Data">
+        <div className="group">
+          <button type="button" className="row" onClick={onSwitchMode}>
+            <span className="row__main"><span className="row__title">{mode === 'demo' ? 'Demo simulator' : 'Live data'}</span><span className="row__meta">{mode === 'demo' ? 'Fictional teams, a ball every few seconds' : 'Real matches from CricketData.org'}</span></span>
+            <span className="row__end">Switch<ChevronRight size={18} aria-hidden="true" /></span>
+          </button>
+        </div>
+      </Section>
 
-        <section className="card">
-          <div className="card__head"><h2 className="card__title"><BellRing size={18} aria-hidden="true" />Phone and desktop alerts</h2></div>
-          <div className="card__body">
-            {push.supported
-              ? <Toggle id="push" label="Wicket alerts" hint="A system notification when a wicket falls, even with the app closed" checked={push.on} onChange={onPush} />
-              : <p className="muted">System alerts work in the installed app or a supported browser on the live site.</p>}
-          </div>
-        </section>
+      <Section title="In-app alerts" note={mode === 'live' ? 'Wicket, boundary and over alerts come from the demo match. For real matches, tap Notify me on an upcoming fixture.' : null}>
+        <div className="group">
+          <Toggle id="n-w" label="Wickets" checked={prefs.notify.wickets} onChange={(x) => setNotify('wickets', x)} />
+          <Toggle id="n-b" label="Fours and sixes" hint="Can be a lot in a big over" checked={prefs.notify.boundaries} onChange={(x) => setNotify('boundaries', x)} />
+          <Toggle id="n-o" label="End of each over" checked={prefs.notify.overs} onChange={(x) => setNotify('overs', x)} />
+          <Toggle id="n-i" label="Innings breaks and results" checked={prefs.notify.innings} onChange={(x) => setNotify('innings', x)} />
+          <Toggle id="n-p" label="Prediction results" hint="When your points land" checked={prefs.notify.predictions} onChange={(x) => setNotify('predictions', x)} />
+        </div>
+      </Section>
 
-        <section className="card">
-          <div className="card__head"><h2 className="card__title"><Star size={18} aria-hidden="true" />Teams you follow</h2></div>
-          <div className="card__body">
-            {!prefs.follow.length ? <p className="muted">Open a <Link to="/matches" className="link">match</Link> and tap ☆ next to a team. Their games show first everywhere.</p> : (
-              <div className="follow-list">{prefs.follow.map((t) => <button key={t} className="follow-chip" onClick={() => toggleFollow(t)} aria-label={`Unfollow ${t}`}>★ {t}<span aria-hidden="true">×</span></button>)}</div>
-            )}
-          </div>
-        </section>
+      <Section title="System alerts" note={push.supported ? null : 'System alerts work on the live site in a browser that supports them, or in the installed app.'}>
+        <div className="group">
+          {push.supported
+            ? <Toggle id="push" label="Wicket alerts" hint="A notification when a wicket falls in the demo match, even with the app closed" checked={push.on} onChange={onPush} />
+            : <div className="row"><span className="row__main"><span className="row__title">Wicket alerts</span><span className="row__meta">Not available here</span></span></div>}
+        </div>
+      </Section>
 
-        <section className="card">
-          <div className="card__head"><h2 className="card__title"><User size={18} aria-hidden="true" />Account</h2></div>
-          <div className="card__body">
-            {user ? (
-              <div className="setting">
-                <span className="setting__text"><b>{user.name}</b><small>{user.email} · {user.role}</small></span>
-                <button className="btn btn--outline btn--sm" onClick={() => { logout(); toast('Signed out', 'info'); }}><LogOut size={15} aria-hidden="true" />Sign out</button>
-              </div>
-            ) : (
-              <div className="setting">
-                <span className="setting__text"><b>Not signed in</b><small>Sign in to predict, chat and earn badges</small></span>
-                <button className="btn btn--primary btn--sm" onClick={() => openAuth('login')}>Sign in</button>
-              </div>
-            )}
-          </div>
-        </section>
+      <Section title="Accessibility">
+        <div className="group">
+          <Toggle id="rm" label="Reduce motion" hint="Stops the pulsing live dot and score animations" checked={prefs.reduceMotion} onChange={setReduceMotion} />
+        </div>
+      </Section>
 
-        <section className="card">
-          <div className="card__head"><h2 className="card__title"><Info size={18} aria-hidden="true" />About Krikbuzz</h2></div>
-          <div className="card__body about">
-            <p><Database size={15} aria-hidden="true" /><span><b>Real matches</b> use official scores from CricketData.org, refreshed every few minutes and shared by every fan.</span></p>
-            <p><ShieldCheck size={15} aria-hidden="true" /><span><b>The live demo match</b> uses fictional teams and is simulated ball by ball, so there is always a match on. The AI only states numbers that exist in the match data and refuses everything else.</span></p>
-          </div>
-        </section>
-      </div>
-    </>
+      <Section title="Teams you follow">
+        {prefs.follow.length
+          ? <div className="tags">{prefs.follow.map((t) => <button key={t} type="button" className="chip" onClick={() => toggleFollow(t)} aria-label={`Unfollow ${t}`}><Star size={14} fill="currentColor" aria-hidden="true" />{t}<X size={14} aria-hidden="true" /></button>)}</div>
+          : <div className="group"><div className="row"><span className="row__main"><span className="row__title" style={{ fontWeight: 500 }}>None yet</span><span className="row__meta">Open a scorecard and tap Follow. Their matches show first.</span></span><Link to="/matches" className="tbtn">Find a match</Link></div></div>}
+      </Section>
+
+      <Section title="Account">
+        <div className="group">
+          {user ? (
+            <>
+              <Link to="/profile" className="row">
+                <span className="row__main"><span className="row__title">{user.name}</span><span className="row__meta">{user.email}</span></span>
+                <span className="row__end"><ChevronRight size={18} aria-hidden="true" /></span>
+              </Link>
+              <button type="button" className="row" onClick={() => { logout(); toast('Signed out', 'info'); }}>
+                <span className="row__main"><span className="row__title" style={{ color: 'var(--c-live)' }}>Sign out</span></span>
+              </button>
+            </>
+          ) : (
+            <button type="button" className="row" onClick={() => openAuth('login')}>
+              <span className="row__main"><span className="row__title">Sign in</span><span className="row__meta">To predict, chat and earn badges</span></span>
+              <span className="row__end"><ChevronRight size={18} aria-hidden="true" /></span>
+            </button>
+          )}
+        </div>
+      </Section>
+
+      <Section title="About">
+        <div className="card stack" style={{ gap: 'var(--s-3)' }}>
+          <p className="muted">Real matches use official scores from CricketData.org, refreshed every few minutes and shared by every fan.</p>
+          <p className="muted">The demo match uses fictional teams and is simulated ball by ball, so there is always a match on. Ask Krik only states numbers that are in the match data and declines everything else.</p>
+        </div>
+      </Section>
+    </div>
   );
 }

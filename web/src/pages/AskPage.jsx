@@ -1,13 +1,14 @@
-import { AskPanel, SparkIcon } from '../components/AskKrik.jsx';
-import { MatchSwitch, PageTitle } from '../components/match-ui.jsx';
+import { AskPanel } from '../components/AskKrik.jsx';
+import { PageHeader } from '../components/ui.jsx';
+import { MatchSwitch } from '../components/match.jsx';
 
 export default function AskPage({ mode, v }) {
   return (
-    <div className="page page--narrow">
-      <PageTitle title="Ask Krik AI" sub="Answers come only from this match's data" right={<span className="sheet__icon"><SparkIcon size={24} /></span>} />
+    <div className="page page--narrow ask-page">
+      <PageHeader back title="Ask Krik" sub="Answers only from this match's data" />
       <MatchSwitch v={v} to={mode === 'demo' ? '/scorecard' : '/matches'} />
-      <section className="kcard askpage"><AskPanel v={v} /></section>
-      <p className="source-line">Summaries, the batting pair and the win estimate are worked out from the score. Other answers come from the server, which refuses anything the data does not cover.</p>
+      <section className="card"><AskPanel v={v} page="ask" autoFocus /></section>
+      <p className="note">Summaries, the batting pair and the win estimate are worked out from the score on your device. Other questions go to the server, which answers from stored match data and declines anything else, including predictions of who will win.</p>
     </div>
   );
 }

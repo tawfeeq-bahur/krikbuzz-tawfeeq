@@ -1,39 +1,36 @@
 import { useEffect } from 'react';
-import { Bell, Trash2, Swords, Zap, Flag, Trophy, Target, Settings as Gear } from 'lucide-react';
+import { Bell, Swords, Zap, Flag, Trophy, Target } from 'lucide-react';
 import { useNotifications } from '../hooks/useNotifications.jsx';
-import { Link } from '../router.jsx';
-import { PageHead, ago } from '../components/kit.jsx';
-import { Empty } from '../components/ui.jsx';
+import { navigate } from '../router.jsx';
+import { PageHeader, Empty, TextLink } from '../components/ui.jsx';
+import { ago } from '../lib/format.js';
 
 const ICON = { wicket: Swords, six: Zap, four: Zap, over: Flag, innings: Trophy, prediction: Target };
 
-export default function Notifications() {
-  const { items, markAllRead, clear } = useNotifications();
-  useEffect(() => { const t = setTimeout(markAllRead, 1500); return () => clearTimeout(t); }, [items.length, markAllRead]);
+export default function Notifications({ mode }) {
+  const { forMode, markAllRead, clear } = useNotifications();
+  const items = forMode(mode);
+  useEffect(() => { const t = setTimeout(() => markAllRead(mode), 1500); return () => clearTimeout(t); }, [items.length, markAllRead, mode]);
   return (
-    <>
-      <PageHead kicker="Match moments" title="Notifications">
-        <Link to="/settings" className="btn btn--outline btn--sm"><Gear size={15} aria-hidden="true" />Choose alerts</Link>
-      </PageHead>
-      <section className="card">
-        {!items.length ? (
-          <Empty icon={Bell} title="All quiet">Wickets, over results, innings breaks and your prediction points will appear here while the app is open.</Empty>
-        ) : (
-          <ul className="notes">
-            {items.map((n) => {
-              const I = ICON[n.type] || Bell;
-              return (
-                <li key={n.id} className={`note-item note-item--${n.type} ${n.read ? '' : 'is-unread'}`}>
-                  <span className="note-item__icon"><I size={18} aria-hidden="true" /></span>
-                  <Link to={n.to || '/live'} className="note-item__main"><b>{n.title}</b>{n.body && <span>{n.body}</span>}</Link>
-                  <small>{ago(n.at)}</small>
-                </li>
-              );
-            })}
-          </ul>
+    <div className="page page--narrow">
+      <PageHeader title="Notifications" sub={mode === 'demo' ? 'Moments from the demo match' : 'Alerts for real matches'} end={items.length ? <button type="button" className="tbtn" onClick={() => clear(mode)}>Clear</button> : null} />
+      <div className="group">
+        {items.length ? items.map((n) => {
+          const I = ICON[n.type] || Bell;
+          return (
+            <button key={n.id} type="button" className={`row ${n.read ? '' : 'is-unread'}`} onClick={() => navigate(n.to || '/')}>
+              <span className={`row__icon ${n.type === 'wicket' ? 'row__icon--live' : ''}`}><I size={16} aria-hidden="true" /></span>
+              <span className="row__main"><span className="row__title">{n.title}</span>{n.body && <span className="row__meta">{n.body}</span>}</span>
+              <span className="row__end"><small>{ago(n.at)}</small></span>
+            </button>
+          );
+        }) : (
+          <Empty icon={Bell} title="Nothing yet">
+            {mode === 'demo' ? 'Wickets, innings breaks and your prediction points show here while the app is open.' : 'Tap Notify me on an upcoming match and you will see it here when play starts.'}
+          </Empty>
         )}
-      </section>
-      {items.length > 0 && <div className="center-row"><button className="btn btn--primary" onClick={clear}><Trash2 size={16} aria-hidden="true" />Clear all</button></div>}
-    </>
+      </div>
+      <p className="note">Choose which moments you hear about in <TextLink to="/settings">Settings</TextLink>.</p>
+    </div>
   );
 }

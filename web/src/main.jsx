@@ -1,10 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter';
-import '@fontsource-variable/bricolage-grotesque';
-import './styles.css';
-import './theme.css';
-import './k.css';
+import './app.css';
 import App from './App.jsx';
 import { AuthProvider } from './hooks/useAuth.jsx';
 import { PrefsProvider } from './hooks/usePrefs.jsx';

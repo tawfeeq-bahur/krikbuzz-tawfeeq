@@ -1,23 +1,114 @@
+// Shared primitives: logo, page header, sections, rows, pills, toggles, stats, toasts.
 import { createContext, useCallback, useContext, useState } from 'react';
-import { CheckCircle2, AlertTriangle, XCircle, Info } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, XCircle, Info, ChevronLeft } from 'lucide-react';
+import { Link } from '../router.jsx';
+import { initials } from '../lib/format.js';
 
-export function Logo({ size = 34, className = 'brand__mark' }) {
+export function Logo({ size = 28 }) {
   return (
-    <svg className={className} width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-      <defs>
-        <linearGradient id="kb-gold" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#FFE7A3" />
-          <stop offset=".45" stopColor="#E8C477" />
-          <stop offset="1" stopColor="#A8761E" />
-        </linearGradient>
-      </defs>
-      <path d="M10 6h14l-4 24L42 6h17L33 31l18 27H35L23 39l-3 19H6z" fill="url(#kb-gold)" />
-      <path d="M24 6h4l-4 24-4 0z" fill="#fff4cf" opacity=".55" />
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+      <path d="M10 6h14l-4 24L42 6h17L33 31l18 27H35L23 39l-3 19H6z" fill="#E8C477" />
+      <path d="M24 6h4l-4 24h-4z" fill="#F6E3B5" />
     </svg>
   );
 }
 
-/** Outcome category of a delivery: drives colours everywhere. */
+export function PageHeader({ title, sub, back = false, end }) {
+  return (
+    <header className="ph">
+      {back && (
+        <button type="button" className="ph__back" aria-label="Back" onClick={() => (history.length > 1 ? history.back() : null)}>
+          <ChevronLeft size={24} aria-hidden="true" />
+        </button>
+      )}
+      <div className="ph__txt">
+        <h1>{title}</h1>
+        {sub && <p>{sub}</p>}
+      </div>
+      {end && <div className="ph__end">{end}</div>}
+    </header>
+  );
+}
+
+/** A titled section. `action` is a text button or link on the right of the title. */
+export function Section({ title, action, note, children, id }) {
+  return (
+    <section className="sec" aria-labelledby={title ? id || undefined : undefined}>
+      {(title || action) && (
+        <div className="sec__head">
+          {title && <h2 id={id}>{title}</h2>}
+          {action}
+        </div>
+      )}
+      {children}
+      {note && <p className="sec__note">{note}</p>}
+    </section>
+  );
+}
+
+export const TextLink = ({ to, children, ...rest }) => <Link to={to} className="tbtn" {...rest}>{children}</Link>;
+
+export function StatusPill({ state }) {
+  if (state === 'live') return <span className="pill pill--live"><span className="dot dot--pulse" />LIVE</span>;
+  if (state === 'result') return <span className="pill pill--done">Result</span>;
+  return <span className="pill pill--up">Upcoming</span>;
+}
+
+export function TeamLogo({ team, size = 32 }) {
+  const label = (team?.short || team?.name || '?').slice(0, size < 30 ? 2 : 3);
+  return (
+    <span className="logo" style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.32)) }} aria-hidden="true">
+      {team?.img
+        ? <img src={team.img} alt="" width={size} height={size} loading="lazy" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.replaceWith(document.createTextNode(label)); }} />
+        : label}
+    </span>
+  );
+}
+
+export function Avatar({ name = '?', size }) {
+  return <span className={`avatar ${size ? `avatar--${size}` : ''}`} aria-hidden="true">{initials(name)}</span>;
+}
+
+export function Toggle({ id, label, hint, checked, onChange }) {
+  return (
+    <label className="row" htmlFor={id}>
+      <span className="row__main"><span className="row__title">{label}</span>{hint && <span className="row__meta">{hint}</span>}</span>
+      <span className="toggle"><input id={id} type="checkbox" role="switch" checked={!!checked} onChange={(e) => onChange(e.target.checked)} /><span aria-hidden="true" /></span>
+    </label>
+  );
+}
+
+export function Segmented({ value, onChange, options, label }) {
+  return (
+    <div className="seg" role="tablist" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.id} type="button" role="tab" aria-selected={value === o.id} className="seg__btn" onClick={() => onChange(o.id)}>{o.label}</button>
+      ))}
+    </div>
+  );
+}
+
+/** Grid of numbers with labels. 3 per row. */
+export function Stats({ items }) {
+  return (
+    <div className={`group stats ${items.length > 3 ? 'stats--6' : ''}`}>
+      {items.map((s) => <div key={s.label} className="stat"><b className="num">{s.value}</b><span>{s.label}</span></div>)}
+    </div>
+  );
+}
+
+export function Empty({ icon: Icon, title, children, action, small }) {
+  return (
+    <div className={`empty ${small ? 'empty--sm' : ''}`}>
+      {Icon && <Icon size={24} aria-hidden="true" />}
+      {title && <strong>{title}</strong>}
+      {children && <p>{children}</p>}
+      {action}
+    </div>
+  );
+}
+
+/* ---- deliveries ---- */
 export function kindOf(b) {
   if (b.isWicket) return 'wicket';
   if (b.isSix) return 'six';
@@ -26,7 +117,6 @@ export function kindOf(b) {
   if (b.totalRuns === 0) return 'dot';
   return 'run';
 }
-
 export function ballText(b) {
   if (b.isWicket) return 'W';
   if (b.extraType === 'wide') return 'wd';
@@ -34,7 +124,6 @@ export function ballText(b) {
   if (b.totalRuns === 0) return '•';
   return String(b.runs);
 }
-
 export function ballAria(b) {
   if (b.isWicket) return `wicket, ${b.dismissed} out`;
   if (b.extraType === 'wide') return 'wide';
@@ -44,44 +133,19 @@ export function ballAria(b) {
   if (!b.totalRuns) return 'dot ball';
   return `${b.runs} run${b.runs === 1 ? '' : 's'}`;
 }
-
-export function BallChip({ ball }) {
-  return <span className={`chip chip--${kindOf(ball)}`} aria-label={ballAria(ball)} title={`${ball.label} ${ballAria(ball)}`}>{ballText(ball)}</span>;
+export function Slot({ ball }) {
+  if (!ball) return <span className="slot" aria-hidden="true" />;
+  return <span className={`slot is-ball slot--${kindOf(ball)}`} role="img" aria-label={`${ball.label}: ${ballAria(ball)}`}>{ballText(ball)}</span>;
 }
 
-export const initials = (name = '?') => name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
-
-const HUES = [14, 200, 280, 150, 330, 45, 260, 180];
-export function Avatar({ name, size = 'sm' }) {
-  const h = HUES[[...name].reduce((s, c) => s + c.charCodeAt(0), 0) % HUES.length];
-  return (
-    <span className={`avatar avatar--${size}`} aria-hidden="true" style={{ background: `linear-gradient(135deg, hsl(${h} 85% 58%), hsl(${(h + 40) % 360} 80% 45%))` }}>
-      {initials(name)}
-    </span>
-  );
-}
-
-export function Empty({ icon: Icon, title, children }) {
-  return (
-    <div className="empty">
-      {Icon && <Icon size={30} aria-hidden="true" />}
-      {title && <strong>{title}</strong>}
-      {children && <div>{children}</div>}
-    </div>
-  );
-}
-
-export const timeShort = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-// ---------- toasts ----------
+/* ---- toasts ---- */
 const ToastCtx = createContext(() => {});
 const ICONS = { ok: CheckCircle2, warn: AlertTriangle, err: XCircle, info: Info };
-
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
-  const push = useCallback((text, tone = 'info', ms = 3800) => {
+  const push = useCallback((text, tone = 'info', ms = 3600) => {
     const id = Math.random().toString(36).slice(2);
-    setToasts((t) => [...t.slice(-2), { id, text, tone }]);
+    setToasts((t) => [...t.slice(-1), { id, text, tone }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), ms);
   }, []);
   return (
@@ -90,12 +154,7 @@ export function ToastProvider({ children }) {
       <div className="toasts" role="status" aria-live="polite">
         {toasts.map((t) => {
           const Icon = ICONS[t.tone] || Info;
-          return (
-            <div key={t.id} className={`toast toast--${t.tone}`}>
-              <Icon size={18} aria-hidden="true" />
-              <span>{t.text}</span>
-            </div>
-          );
+          return <div key={t.id} className={`toast toast--${t.tone}`}><Icon size={18} aria-hidden="true" /><span>{t.text}</span></div>;
         })}
       </div>
     </ToastCtx.Provider>

@@ -5,7 +5,7 @@ const KEY = 'kb.prefs';
 const DEFAULTS = {
   follow: [], // team names
   watch: [], // real match ids to alert on when they go live
-  notify: { wickets: true, boundaries: false, overs: true, innings: true, predictions: true },
+  notify: { wickets: true, boundaries: false, overs: false, innings: true, predictions: true },
   reduceMotion: false,
 };
 const Ctx = createContext(null);
