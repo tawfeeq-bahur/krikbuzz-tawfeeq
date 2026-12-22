@@ -9,7 +9,7 @@
   --font-display: 'Bricolage Grotesque Variable', 'Inter Variable', system-ui, sans-serif;
 
   --maroon: #2B0B12;
-  --gold: #D4AF37;
+  --gold: #E8C477;
   --gold-2: #F1D27A;
   --gold-3: #9C7414;
   --cream: #F7F5F0;
@@ -77,32 +77,8 @@
   color-scheme: light;
 }
 
-/* Cream "score paper" cards on the maroon page: re-scope the tokens inside. */
-.card:not(.card--dark):not(.hero),
-.mcard, .menu, .dialog, .toast, .stile {
-  --surface: #FFFDF8;
-  --surface-2: #F6F0E5;
-  --surface-3: #ECE2D1;
-  --line: rgba(43, 11, 18, .1);
-  --line-strong: rgba(43, 11, 18, .2);
-  --text: #2B0B12;
-  --text-2: #5F3F45;
-  --text-3: #8F7479;
-  --brand: #9C7414;
-  --brand-2: #C79A2B;
-  --lime: #1E9E52;
-  --c-dot: #B5A39C;
-  --c-run: #2B0B12;
-  --card-bg: #FFFDF8;
-  color: var(--text);
-  color-scheme: light;
-}
-:root[data-theme='light'] .card:not(.card--dark):not(.hero),
-:root[data-theme='light'] .mcard, :root[data-theme='light'] .menu, :root[data-theme='light'] .dialog,
-:root[data-theme='light'] .toast, :root[data-theme='light'] .stile { --surface: #FFFFFF; --card-bg: #FFFFFF; }
-
 /* Maroon cards with gold trim (live content). Same in both themes. */
-.card--dark, .hero, .tabbar, .topbar, .hero-banner, .duel {
+.card, .kcard, .mcard, .stile, .menu, .dialog, .toast, .card--dark, .hero, .tabbar, .topbar, .hero-banner, .duel {
   --surface: #3a111c;
   --surface-2: rgba(255, 232, 200, .07);
   --surface-3: rgba(255, 232, 200, .12);
@@ -137,7 +113,7 @@ body {
 ::selection { background: rgba(212, 175, 55, .4); }
 
 /* ---------- type ---------- */
-.display { font-family: var(--font-serif); font-style: italic; font-weight: 700; letter-spacing: -.01em; line-height: 1.04; margin: 0; }
+.display { font-family: var(--font-display); font-weight: 800; letter-spacing: -.01em; line-height: 1.04; margin: 0; }
 .display em, .page-head__title em { color: var(--gold); font-style: italic; }
 :root[data-theme='light'] .page-head__title em { color: var(--gold-3); }
 .card--dark .display em, .hero-banner .display em { color: var(--gold); }
@@ -145,8 +121,7 @@ body {
 
 /* ---------- cards ---------- */
 .card { border-radius: var(--radius-lg); border: 1px solid var(--line); box-shadow: var(--shadow); }
-.card:not(.card--dark):not(.hero) { background: var(--surface); }
-.card--dark, .hero {
+.card, .kcard, .card--dark, .hero {
   background:
     radial-gradient(420px 200px at 100% 0%, rgba(212, 175, 55, .16), transparent 70%),
     linear-gradient(160deg, #46121f 0%, #2f0d16 55%, #23080f 100%) !important;
@@ -228,7 +203,7 @@ body {
 .main { flex: 1; padding-top: 18px; padding-bottom: 28px; display: flex; flex-direction: column; gap: 16px; }
 .site-footer { border-top: 1px solid rgba(212, 175, 55, .2); padding: 20px 0 calc(var(--nav-h) + 24px + env(safe-area-inset-bottom)); color: var(--text-3); font-size: 12.5px; }
 .site-footer__inner { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; justify-content: space-between; }
-.site-footer__brand { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-serif); font-style: italic; font-weight: 700; font-size: 18px; color: var(--text); }
+.site-footer__brand { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-display); font-weight: 800; font-size: 17px; color: var(--text); }
 .site-footer__brand .brand__mark { width: 26px; height: 26px; }
 .site-footer__brand b { color: var(--gold); }
 .site-footer em { font-family: var(--font-serif); font-size: 16px; color: var(--gold); }
@@ -252,7 +227,7 @@ body {
 /* ---------- page heads ---------- */
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: 4px; }
 .page-head__kicker { font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--brand); margin-bottom: 4px; }
-.page-head__title { margin: 0; font-family: var(--font-serif); font-style: italic; font-weight: 700; font-size: clamp(32px, 5vw, 46px); line-height: 1.05; letter-spacing: -.01em; }
+.page-head__title { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: clamp(32px, 5vw, 46px); line-height: 1.05; letter-spacing: -.01em; }
 .page-head__side { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .updated { font-size: 12.5px; color: var(--text-3); font-weight: 600; }
 .back { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); text-decoration: none; font-weight: 700; font-size: 14px; width: fit-content; }
@@ -469,7 +444,6 @@ table.sc tr.is-top td.name { font-weight: 800; }
 .legend { margin-left: auto; display: inline-flex; gap: 12px; font-size: 12px; font-weight: 700; color: var(--text-2); flex-wrap: wrap; }
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
 .legend i { width: 10px; height: 10px; border-radius: 3px; }
-.card:not(.card--dark) { --gold: #C79A2B; --violet: #6D35D5; }
 .pships { margin-bottom: 14px; }
 .pships h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 14px; }
 .pships .dot { width: 10px; height: 10px; border-radius: 3px; }
@@ -524,7 +498,7 @@ table.sc tr.is-top td.name { font-weight: 800; }
 .profile-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 18px; padding: 22px; }
 .profile-head__avatar { width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; font-family: var(--font-serif); font-style: italic; font-weight: 700; font-size: 34px; color: #2B0B12; background: radial-gradient(circle at 35% 30%, #FBE7A1, #D4AF37 60%, #9C7414); box-shadow: 0 0 0 4px rgba(212, 175, 55, .25), 0 16px 36px -14px rgba(212, 175, 55, .8); }
 .profile-head__who { min-width: 0; }
-.profile-head__who h1 { margin: 0; font-family: var(--font-serif); font-style: italic; font-size: 30px; overflow-wrap: anywhere; }
+.profile-head__who h1 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 28px; overflow-wrap: anywhere; }
 .profile-head__who p { margin: 2px 0 0; color: var(--text-2); font-size: 14px; overflow-wrap: anywhere; }
 .profile-head__since { color: var(--gold-2) !important; font-weight: 700; }
 .profile-head__actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
@@ -605,7 +579,7 @@ table.sc tr.is-top td.name { font-weight: 800; }
 
 /* ---------- dialogs, toasts, banners ---------- */
 .dialog { background: var(--surface); border: 1px solid rgba(212, 175, 55, .45); border-radius: 26px; }
-.dialog h2 { font-family: var(--font-serif); font-style: italic; font-size: 30px; }
+.dialog h2 { font-family: var(--font-display); font-weight: 800; font-size: 28px; }
 .backdrop { background: rgba(20, 3, 8, .66); backdrop-filter: blur(6px); }
 .toast { background: var(--surface); border: 1px solid rgba(212, 175, 55, .4); color: var(--text); }
 .banner { border-radius: 16px; margin-bottom: 0; }

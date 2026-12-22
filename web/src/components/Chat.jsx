@@ -6,7 +6,7 @@ import { Avatar, Empty, timeShort } from './ui.jsx';
 
 const MAX = 280;
 
-export default function Chat({ matchId, messages }) {
+export default function Chat({ matchId, messages, onSent }) {
   const { user, openAuth } = useAuth();
   const [text, setText] = useState('');
   const [error, setError] = useState('');
@@ -33,7 +33,8 @@ export default function Chat({ matchId, messages }) {
     setSending(true);
     setError('');
     try {
-      await api(`/matches/${matchId}/chat`, { method: 'POST', body: { text: t } });
+      await api(`/matches/${encodeURIComponent(matchId)}/chat`, { method: 'POST', body: { text: t } });
+      onSent?.();
       setText('');
       stick.current = true;
     } catch (err) {
@@ -63,7 +64,7 @@ export default function Chat({ matchId, messages }) {
       {user ? (
         <form className="composer" onSubmit={send}>
           <label htmlFor="chat-input" className="sr-only">Message</label>
-          <input id="chat-input" className="input" value={text} maxLength={MAX} placeholder={cooldown ? `Slow down - ${cooldown}s` : 'Say something to the stadium…'}
+          <input id="chat-input" className="input" value={text} maxLength={MAX} placeholder={cooldown ? `Slow down - ${cooldown}s` : 'Message the fans...'}
             onChange={(e) => { setText(e.target.value); if (error) setError(''); }} autoComplete="off" aria-describedby="chat-hint" disabled={cooldown > 0} />
           <button className="btn btn--primary" type="submit" disabled={!text.trim() || sending || cooldown > 0} aria-label="Send message" style={{ width: 46, padding: 0 }}><Send size={18} aria-hidden="true" /></button>
         </form>
@@ -71,7 +72,7 @@ export default function Chat({ matchId, messages }) {
         <div className="composer"><button className="btn btn--primary btn--block" onClick={() => openAuth('signup')}><LogIn size={16} aria-hidden="true" />Join the chat</button></div>
       )}
       <div className="field-hint" id="chat-hint">
-        {error ? <span className="err" role="alert">{error}</span> : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><ShieldCheck size={12} aria-hidden="true" />AI-moderated · 5 msgs / 10s</span>}
+        {error ? <span className="err" role="alert">{error}</span> : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><ShieldCheck size={12} aria-hidden="true" />Be respectful · Messages are moderated</span>}
         {user && <span className="num">{text.length}/{MAX}</span>}
       </div>
     </div>

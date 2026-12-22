@@ -131,6 +131,28 @@ export function createStore(db) {
       return rows.reverse().map((r) => ({ id: Number(r.id), matchId: r.match_id, userId: Number(r.user_id), name: r.user_name, text: r.text, ts: Number(r.created_at) }));
     },
 
+    // ---- winner picks on real matches
+    async upsertPick({ matchId, userId, team, early, label }) {
+      await db.run(
+        `INSERT INTO real_picks (match_id, user_id, team, early, label, created_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (match_id, user_id) DO UPDATE SET team = excluded.team, early = excluded.early, created_at = excluded.created_at`,
+        [matchId, userId, team, early ? 1 : 0, label, Date.now()],
+      );
+    },
+    pickCounts: (matchId) => db.all('SELECT team, COUNT(*) AS n FROM real_picks WHERE match_id = ? GROUP BY team', [matchId]),
+    userPick: (matchId, userId) => db.get('SELECT * FROM real_picks WHERE match_id = ? AND user_id = ?', [matchId, userId]),
+    userPicks: (userId) => db.all('SELECT * FROM real_picks WHERE user_id = ? ORDER BY created_at DESC LIMIT 50', [userId]),
+    openPickMatches: () => db.all("SELECT DISTINCT match_id FROM real_picks WHERE status = 'open'"),
+    async settlePicks(matchId, winner) {
+      // 10 points for a pick made before the start, 5 for one made while it was live.
+      if (!winner) return db.run("UPDATE real_picks SET status = 'void', points = 0 WHERE match_id = ? AND status = 'open'", [matchId]);
+      await db.run("UPDATE real_picks SET status = 'won', points = CASE WHEN early = 1 THEN 10 ELSE 5 END WHERE match_id = ? AND status = 'open' AND team = ?", [matchId, winner]);
+      await db.run("UPDATE real_picks SET status = 'lost', points = 0 WHERE match_id = ? AND status = 'open'", [matchId]);
+    },
+    pickBoard: (limit = 20) => db.all(
+      `SELECT p.user_id, u.name, SUM(COALESCE(p.points, 0)) AS points, COUNT(*) AS picks, SUM(CASE WHEN p.status = 'won' THEN 1 ELSE 0 END) AS won
+       FROM real_picks p JOIN users u ON u.id = p.user_id GROUP BY p.user_id, u.name ORDER BY points DESC, won DESC, picks ASC LIMIT ?`, [limit]),
+
     // ---- innings summaries (G2)
     saveSummary: (matchId, cycle, innings, data) =>
       db.run('INSERT INTO summaries (match_id, cycle, innings, data, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING', [matchId, cycle, innings, JSON.stringify(data), Date.now()]),

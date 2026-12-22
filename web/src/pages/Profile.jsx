@@ -9,15 +9,17 @@ import { Empty, initials, useToast } from '../components/ui.jsx';
 
 const BADGE_ICON = { first: Target, sharp: Crosshair, streak: Flame, century: Trophy, regular: Medal, voice: Award };
 
-export default function Profile() {
+export default function Profile({ mode }) {
   const { user, openAuth, logout } = useAuth();
   const { prefs, toggleFollow } = usePrefs();
   const toast = useToast();
   const [s, setS] = useState(null);
   const [err, setErr] = useState('');
+  const [picks, setPicks] = useState(null);
   useEffect(() => {
     if (!user) return;
     api('/me/stats').then(setS).catch((e) => setErr(e.message));
+    api('/real/picks/me').then(setPicks).catch(() => {});
   }, [user]);
 
   if (!user) {
@@ -54,6 +56,7 @@ export default function Profile() {
       {!s && !err && <div className="skeleton" style={{ height: 120, borderRadius: 20 }} />}
       {s && (
         <>
+          <h2 className="subhead">{mode === 'live' ? 'Demo simulator predictions' : 'Over predictions'}</h2>
           <div className="stiles stiles--6">
             <StatTile icon={Trophy} label="Points" value={s.points.toLocaleString()} />
             <StatTile icon={Hash} label="Rank" value={s.rank ? `#${s.rank}` : '-'} sub={s.players ? `of ${s.players} fans` : ''} />
@@ -62,6 +65,17 @@ export default function Profile() {
             <StatTile icon={Flame} label="Streak" value={s.streak} sub={`Best ${s.bestStreak}`} />
             <StatTile icon={Medal} label="Matches" value={s.matchesPlayed} sub={`${s.predictions} predictions`} />
           </div>
+
+          {picks && (
+            <section className="card">
+              <div className="card__head"><h2 className="card__title"><Trophy size={18} aria-hidden="true" />Real match winner picks</h2><span className="card__sub">{mode === 'live' ? 'Live data' : 'Switch to live data to pick'}</span></div>
+              <div className="card__body stiles">
+                <StatTile icon={Trophy} label="Pick points" value={picks.points} />
+                <StatTile icon={Target} label="Right" value={picks.won} sub={`${picks.settled} decided`} />
+                <StatTile icon={Hash} label="Picks made" value={picks.picks.length} />
+              </div>
+            </section>
+          )}
 
           <section className="card">
             <div className="card__head"><h2 className="card__title"><Award size={18} aria-hidden="true" />Achievements</h2><span className="card__sub">{s.achievements.filter((a) => a.earned).length} of {s.achievements.length}</span></div>

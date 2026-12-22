@@ -35,7 +35,7 @@ export function TeamBadge({ team, size = 34, className = '' }) {
     );
   }
   return (
-    <span className={`tbadge tbadge--mono ${className}`} style={{ width: size, height: size, '--h': hueFor(team?.name), fontSize: Math.max(9, size * 0.3) }} aria-hidden="true">
+    <span className={`tbadge tbadge--mono ${className}`} style={{ width: size, height: size, '--h': hueFor(team?.name), fontSize: Math.max(9, size * 0.3), ...(team?.color ? { background: `linear-gradient(140deg, ${team.color}, #1a0509)` } : {}) }} aria-hidden="true">
       {(team?.short || team?.name || '?').slice(0, 3)}
     </span>
   );

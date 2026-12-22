@@ -96,6 +96,15 @@ export function normaliseScoreRow(r) {
   };
 }
 
+/** The winning team's name from a finished match's status line, or null (tie, no result, unknown). */
+export function winnerOf(m) {
+  if (!m || m.state !== 'result') return null;
+  const st = String(m.status || '').toLowerCase();
+  if (!/\bwon\b/.test(st)) return null;
+  const hit = (m.teams || []).find((t) => st.startsWith(t.name.toLowerCase()) || (t.short && st.startsWith(`${t.short.toLowerCase()} won`)));
+  return hit ? hit.name : null;
+}
+
 /** Full scorecard from /match_scorecard. */
 export function normaliseScorecard(d) {
   const base = normaliseMatch(d);

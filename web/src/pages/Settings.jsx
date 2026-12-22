@@ -36,7 +36,7 @@ function usePush(matchId) {
   return { supported, on, toggle };
 }
 
-export default function Settings({ theme, setTheme }) {
+export default function Settings({ mode, onSwitchMode }) {
   const { user, openAuth, logout } = useAuth();
   const { prefs, setNotify, setReduceMotion, toggleFollow } = usePrefs();
   const toast = useToast();
@@ -48,14 +48,14 @@ export default function Settings({ theme, setTheme }) {
 
   return (
     <>
-      <PageHead kicker="Make it yours" title="Your" accent="settings" />
+      <PageHead kicker="Make it yours" title="Settings" />
       <div className="settings">
         <section className="card">
           <div className="card__head"><h2 className="card__title"><Palette size={18} aria-hidden="true" />Appearance</h2></div>
           <div className="card__body">
             <div className="setting">
-              <span className="setting__text"><b>Theme</b><small>Maroon for match nights, cream for daylight</small></span>
-              <Segmented label="Theme" value={theme} onChange={setTheme} options={[{ id: 'dark', label: 'Maroon', icon: Moon }, { id: 'light', label: 'Cream', icon: Sun }]} />
+              <span className="setting__text"><b>Data</b><small>{mode === 'demo' ? 'Demo simulator: fictional teams, a ball every few seconds' : 'Live data: real matches from CricketData.org'}</small></span>
+              <button type="button" className="btn btn--outline btn--sm" onClick={onSwitchMode}>Switch</button>
             </div>
             <Toggle id="rm" label="Reduce motion" hint="Turns off the FOUR / SIX / WICKET bursts and slide-ins" checked={prefs.reduceMotion} onChange={setReduceMotion} />
           </div>

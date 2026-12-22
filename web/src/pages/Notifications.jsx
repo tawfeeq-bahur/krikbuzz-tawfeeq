@@ -12,7 +12,7 @@ export default function Notifications() {
   useEffect(() => { const t = setTimeout(markAllRead, 1500); return () => clearTimeout(t); }, [items.length, markAllRead]);
   return (
     <>
-      <PageHead kicker="Match moments" title="Your" accent="alerts">
+      <PageHead kicker="Match moments" title="Notifications">
         <Link to="/settings" className="btn btn--outline btn--sm"><Gear size={15} aria-hidden="true" />Choose alerts</Link>
       </PageHead>
       <section className="card">

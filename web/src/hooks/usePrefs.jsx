@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 const KEY = 'kb.prefs';
 const DEFAULTS = {
   follow: [], // team names
+  watch: [], // real match ids to alert on when they go live
   notify: { wickets: true, boundaries: false, overs: true, innings: true, predictions: true },
   reduceMotion: false,
 };
@@ -23,10 +24,15 @@ export function PrefsProvider({ children }) {
     const has = p.follow.some((t) => t.toLowerCase() === team.toLowerCase());
     return { ...p, follow: has ? p.follow.filter((t) => t.toLowerCase() !== team.toLowerCase()) : [...p.follow, team].slice(-30) };
   }), []);
+  const isWatching = useCallback((id) => (prefs.watch || []).includes(id), [prefs.watch]);
+  const toggleWatch = useCallback((id) => setPrefs((p) => {
+    const w = p.watch || [];
+    return { ...p, watch: w.includes(id) ? w.filter((x) => x !== id) : [...w, id].slice(-40) };
+  }), []);
   const setNotify = useCallback((k, v) => setPrefs((p) => ({ ...p, notify: { ...p.notify, [k]: v } })), []);
   const setReduceMotion = useCallback((v) => setPrefs((p) => ({ ...p, reduceMotion: v })), []);
 
-  const value = useMemo(() => ({ prefs, isFollowing, toggleFollow, setNotify, setReduceMotion }), [prefs, isFollowing, toggleFollow, setNotify, setReduceMotion]);
+  const value = useMemo(() => ({ prefs, isFollowing, toggleFollow, isWatching, toggleWatch, setNotify, setReduceMotion }), [prefs, isFollowing, toggleFollow, isWatching, toggleWatch, setNotify, setReduceMotion]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 export const usePrefs = () => useContext(Ctx);

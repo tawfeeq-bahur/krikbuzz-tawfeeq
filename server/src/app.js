@@ -19,7 +19,7 @@ import { createAsker } from './ai/ask.js';
 import { createSummariser } from './ai/summary.js';
 import { createPush } from './push.js';
 import { BUCKETS } from './engine/cricket.js';
-import { createRealFeed } from './real/feed.js';
+import { createRealFeed, winnerOf } from './real/feed.js';
 import { createRealAsker } from './real/ask.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -67,6 +67,17 @@ export async function createApp(cfg, log = console) {
   });
 
   const api = express.Router();
+  // Chat rooms: the demo match, or "real-<id>" for a real match in the current list.
+  const chatRoomOr404 = async (req) => {
+    const id = String(req.params.id);
+    if (id.startsWith('real-')) {
+      const m = await real.get(id.slice(5));
+      if (!m) throw httpError(404, 'not_found', 'That match is not in the current list');
+      return id;
+    }
+    matchOr404(req);
+    return id;
+  };
   const matchOr404 = (req) => {
     const m = matches.get(req.params.id);
     if (!m) throw httpError(404, 'not_found', `No match with id "${req.params.id}"`);
@@ -204,12 +215,12 @@ export async function createApp(cfg, log = console) {
 
   // ---------- chat
   api.get('/matches/:id/chat', wrap(async (req, res) => {
-    matchOr404(req);
+    await chatRoomOr404(req);
     res.json({ messages: await store.recentChat(req.params.id, Math.min(100, Number(req.query.limit) || 50)) });
   }));
 
   api.post('/matches/:id/chat', auth.required, wrap(async (req, res) => {
-    matchOr404(req);
+    await chatRoomOr404(req);
     const text = String(req.body?.text ?? '').replace(/\s+/g, ' ').trim();
     if (!text) throw httpError(400, 'empty', 'Message cannot be empty');
     if (text.length > cfg.chat.maxLen) throw httpError(400, 'too_long', `Keep it under ${cfg.chat.maxLen} characters`);
@@ -250,7 +261,51 @@ export async function createApp(cfg, log = console) {
   // ---------- real cricket (official scores from CricketData.org)
   api.get('/real/matches', wrap(async (_req, res) => {
     res.setHeader('Cache-Control', 'public, max-age=30');
-    res.json(await real.current());
+    const list = await real.current();
+    settlePicks(list).catch((e) => log.warn('[picks] settle failed:', e.message));
+    res.json(list);
+  }));
+  // Winner picks: 10 points before the start, 5 while live, settled from the result line.
+  let lastSettle = 0;
+  async function settlePicks(list) {
+    if (Date.now() - lastSettle < 30_000) return;
+    lastSettle = Date.now();
+    const open = await store.openPickMatches();
+    if (!open.length) return;
+    const byId = new Map((list?.matches || []).map((m) => [m.id, m]));
+    for (const { match_id: id } of open) {
+      const m = byId.get(id) || await real.get(id);
+      if (m?.state === 'result') await store.settlePicks(id, winnerOf(m));
+    }
+  }
+  const pickView = (p) => p && { team: p.team, early: !!Number(p.early), status: p.status, points: p.points === null || p.points === undefined ? null : Number(p.points), at: Number(p.created_at) };
+  api.get('/real/picks/me', auth.required, wrap(async (req, res) => {
+    await settlePicks(await real.current()).catch(() => {});
+    const rows = await store.userPicks(req.user.id);
+    const picks = rows.map((p) => ({ matchId: p.match_id, match: p.label, ...pickView(p) }));
+    res.json({ picks, points: picks.reduce((a, p) => a + (p.points || 0), 0), won: picks.filter((p) => p.status === 'won').length, settled: picks.filter((p) => p.status === 'won' || p.status === 'lost').length });
+  }));
+  api.get('/real/picks/board', auth.optional, wrap(async (_req, res) => {
+    const rows = await store.pickBoard(20);
+    res.json({ leaderboard: rows.map((r, i) => ({ rank: i + 1, userId: Number(r.user_id), name: r.name, points: Number(r.points || 0), picks: Number(r.picks), won: Number(r.won || 0) })) });
+  }));
+  api.get('/real/:id/picks', auth.optional, wrap(async (req, res) => {
+    const m = await real.get(String(req.params.id));
+    if (!m) throw httpError(404, 'not_found', 'That match is not in the current list');
+    if (m.state === 'result') await store.settlePicks(m.id, winnerOf(m)).catch(() => {});
+    const rows = await store.pickCounts(m.id);
+    const counts = m.teams.map((t) => ({ team: t.name, n: Number(rows.find((r) => r.team === t.name)?.n || 0) }));
+    const mine = req.user ? pickView(await store.userPick(m.id, req.user.id)) : null;
+    res.json({ counts, total: counts.reduce((a, c) => a + c.n, 0), mine, open: m.state !== 'result', winner: winnerOf(m) });
+  }));
+  api.post('/real/:id/pick', auth.required, wrap(async (req, res) => {
+    const m = await real.get(String(req.params.id));
+    if (!m) throw httpError(404, 'not_found', 'That match is not in the current list');
+    if (m.state === 'result') throw httpError(423, 'closed', 'This match is over - picks are closed');
+    const team = m.teams.find((t) => t.name === String(req.body?.team ?? ''));
+    if (!team) throw httpError(400, 'bad_team', 'Pick one of the two teams');
+    await store.upsertPick({ matchId: m.id, userId: Number(req.user.id), team: team.name, early: m.state === 'upcoming', label: m.name });
+    res.status(201).json({ mine: pickView(await store.userPick(m.id, req.user.id)) });
   }));
   api.post('/real/refresh', ...auth.role('admin'), wrap(async (_req, res) => res.json(await real.current({ force: true }))));
   api.get('/real/:id', wrap(async (req, res) => {

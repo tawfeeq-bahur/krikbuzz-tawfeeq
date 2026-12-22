@@ -77,6 +77,17 @@ const SCHEMA = (pg) => {
       data TEXT NOT NULL,
       created_at BIGINT NOT NULL
     )`,
+    `CREATE TABLE IF NOT EXISTS real_picks (
+      match_id TEXT NOT NULL,
+      user_id BIGINT NOT NULL,
+      team TEXT NOT NULL,
+      early INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'open',
+      points INTEGER,
+      label TEXT,
+      created_at BIGINT NOT NULL,
+      PRIMARY KEY (match_id, user_id)
+    )`,
     `CREATE TABLE IF NOT EXISTS kv (
       k TEXT PRIMARY KEY,
       v TEXT NOT NULL

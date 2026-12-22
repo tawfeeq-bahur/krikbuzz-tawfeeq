@@ -3,27 +3,16 @@ import { CheckCircle2, AlertTriangle, XCircle, Info } from 'lucide-react';
 
 export function Logo({ size = 34, className = 'brand__mark' }) {
   return (
-    <svg className={className} width={size} height={size} viewBox="0 0 512 512" aria-hidden="true">
+    <svg className={className} width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
       <defs>
-        <radialGradient id="kb-ball" cx="0.36" cy="0.3" r="0.8">
-          <stop offset="0" stopColor="#ff9a5c" />
-          <stop offset="0.5" stopColor="#ff4d1f" />
-          <stop offset="1" stopColor="#a81f06" />
-        </radialGradient>
-        <clipPath id="kb-clip"><circle cx="292" cy="256" r="150" /></clipPath>
+        <linearGradient id="kb-gold" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#FFE7A3" />
+          <stop offset=".45" stopColor="#E8C477" />
+          <stop offset="1" stopColor="#A8761E" />
+        </linearGradient>
       </defs>
-      <rect width="512" height="512" rx="116" fill="#101829" />
-      <g stroke="#c8ff3d" strokeLinecap="round" strokeWidth="22">
-        <path d="M70 196 H150" />
-        <path d="M46 256 H128" opacity=".8" />
-        <path d="M82 316 H150" opacity=".6" />
-      </g>
-      <circle cx="292" cy="256" r="150" fill="url(#kb-ball)" />
-      <g clipPath="url(#kb-clip)" fill="none" stroke="#fff5ec" strokeLinecap="round">
-        <path d="M196 120 C 270 200, 314 312, 388 392" strokeWidth="16" />
-        <path d="M226 106 C 300 186, 344 298, 418 378" strokeWidth="16" />
-        <path d="M211 113 C 285 193, 329 305, 403 385" strokeWidth="10" strokeDasharray="3 22" opacity=".9" />
-      </g>
+      <path d="M10 6h14l-4 24L42 6h17L33 31l18 27H35L23 39l-3 19H6z" fill="url(#kb-gold)" />
+      <path d="M24 6h4l-4 24-4 0z" fill="#fff4cf" opacity=".55" />
     </svg>
   );
 }
