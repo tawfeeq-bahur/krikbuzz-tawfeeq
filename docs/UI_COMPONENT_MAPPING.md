@@ -11,7 +11,7 @@ Each row says what the component needs and whether it exists. Status: ✅ implem
 | Header: K logo, wordmark | `Logo` in `components/ui.jsx` | – | – | – | – | – | ✅ (user will supply a final logo) |
 | LIVE / DEMO pill | `App.jsx` `modepill`, links to `/welcome` | – | – | – | – | – | ✅ |
 | Online count | `App.jsx` from demo `viewers` | hub presence | – | `viewers` | – | – | 🟡 counts demo sockets only; in live mode it still shows demo watchers |
-| Bell + unread badge | `useNotifications` (localStorage) | – | – | demo balls | – | – | 🟡 notifications are built from demo balls only; real matches never notify. Badge shows "9+" quickly in demo because every boundary adds one |
+| Bell + unread badge | `useNotifications` (localStorage) | – | – | demo balls | – | – | 🟡 notifications are built from demo balls only; real matches never notify. Badge shows "9+" quickly in demo because "End of each over" is on by default (an over every ~15 s) |
 | Avatar menu | `App.jsx` | `GET /auth/me` | users | – | – | ✅ | ✅ |
 | Bottom tabs (Home, Scorecard, Predict, Chat, Ask) | `App.jsx` `ktabs` | – | – | – | – | – | ✅ (see UI issue U1) |
 | Desktop top nav | `App.jsx` `knav` | – | – | – | – | – | ✅ |
@@ -110,4 +110,4 @@ Each row says what the component needs and whether it exists. Status: ✅ implem
 | U3 | Scorecard | Dismissal text cut ("c Zaheer Ansari b"), floating Ask button covers the SR column | Name cell min-width on a 375 px screen; FAB sits over content | Let dismissal wrap to two lines; hide the FAB while the table is scrolled into view, or add bottom padding equal to the FAB |
 | U4 | Predict | Match switcher says "Result" while the card asks about "Next over · Over 1" | Between demo cycles the old match is complete and predictions open for the next match | Show "Next match starts soon" instead of "Result" when the open over belongs to the next cycle |
 | U5 | Chat | Chat box starts below the fold on short screens | Score card + title take ~300 px | Let the score card collapse to one line when the chat list is scrolled |
-| U6 | Header | Bell shows "9+" within a minute in demo | Every four/six/wicket/over adds a notification | Notify only wickets, innings breaks and results by default |
+| U6 | Header | Bell shows "9+" within a few minutes in demo | Over-end alerts are on by default (fours/sixes are already off) | Notify only wickets, innings breaks and results by default |
