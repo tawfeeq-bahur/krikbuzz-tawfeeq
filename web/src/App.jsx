@@ -104,7 +104,12 @@ export default function App() {
     return row ? realView(row, detail.data?.scorecard || null) : null;
   }, [real.data, routeId, focusRow?.id, detail.data]);
   const v = mode === 'demo' ? demo : liveV;
-  const openMatch = useCallback((id, to) => { setFocusId(id); navigate(to || `/scorecard/${encodeURIComponent(id)}`); }, [setFocusId]);
+  const openMatch = useCallback((id, to) => { setFocusId(id); try { sessionStorage.setItem('kb.picked', '1'); } catch { /* private mode */ } navigate(to || '/'); }, [setFocusId]);
+  // Live data starts on the match list: the fan picks a match, then lands on its centre.
+  const picked = () => { try { return sessionStorage.getItem('kb.picked') === '1'; } catch { return true; } };
+  useEffect(() => {
+    if (mode === 'live' && user && route.path === '/' && !picked()) navigate('/matches', { replace: true });
+  }, [mode, user, route.path]); // eslint-disable-line react-hooks/exhaustive-deps
   const fresh = mode === 'demo'
     ? { kind: 'socket', conn: m.conn }
     : { kind: 'poll', at: detail.data?.fetchedAt || real.data?.fetchedAt, loading: detail.loading || real.loading, onRefresh: () => { detail.reload(); real.refresh(); } };
@@ -113,9 +118,9 @@ export default function App() {
   const pick = (next) => {
     if (next === 'live' && !user) { setWantLive(true); openAuth('signup'); return; }
     setMode(next);
-    if (route.path === '/welcome') navigate('/', { replace: true });
+    if (route.path === '/welcome') navigate(next === 'live' ? '/matches' : '/', { replace: true });
   };
-  useEffect(() => { if (wantLive && user) { setWantLive(false); setMode('live'); if (route.path === '/welcome') navigate('/', { replace: true }); } }, [wantLive, user]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (wantLive && user) { setWantLive(false); setMode('live'); if (route.path === '/welcome') navigate('/matches', { replace: true }); } }, [wantLive, user]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (wantLive && !dialog && !user) setWantLive(false); }, [dialog]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- alerts: watched real matches going live
@@ -208,6 +213,7 @@ export default function App() {
   const unread = notes.forMode(mode).filter((x) => !x.read).length;
   const go = (to) => { setMenu(false); navigate(to); };
   const tab = currentTab(p);
+  const noRail = p.length === 0 || (p[0] === 'matches' && p.length === 1);
 
   return (
     <div className="app">
@@ -248,7 +254,7 @@ export default function App() {
         </div>
       </header>
 
-      <div className="shell">
+      <div className={`shell ${noRail ? 'shell--norail' : ''}`}>
         <nav className="side" aria-label="Main">
           <ul>
             {SIDE_MAIN.map((n) => (
@@ -281,10 +287,10 @@ export default function App() {
           </footer>
         </main>
 
-        <LiveRail mode={mode} v={v} m={m} views={views} openMatch={openMatch} />
+        {!noRail && <LiveRail mode={mode} v={v} m={m} views={views} openMatch={openMatch} />}
       </div>
 
-      {fab && <AskFab v={v} page={p[0] || 'home'} mode={mode} />}
+      {fab && <div className={noRail ? 'fab-always' : undefined}><AskFab v={v} page={p[0] || 'home'} mode={mode} /></div>}
       <nav className="tabs" aria-label="Sections">
         {TABS.map((n) => (
           <Link key={n.to} to={n.to} className="tab" aria-current={tab === n.to ? 'page' : undefined}>

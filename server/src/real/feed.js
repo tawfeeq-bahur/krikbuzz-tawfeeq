@@ -160,7 +160,7 @@ export function mergeLists(list, details, now = Date.now()) {
 }
 
 export function createRealFeed({ store, cfg, log = console, fetchImpl = fetch }) {
-  const c = { listMs: 15 * 60_000, detailsMs: 45 * 60_000, liveCardMs: 20 * 60_000, reserve: 12, dailyLimit: 100, ...(cfg.cricket || {}) };
+  const c = { listMs: 30 * 60_000, detailsMs: 120 * 60_000, liveCardMs: 10 * 60_000, reserve: 35, dailyLimit: 100, ...(cfg.cricket || {}) };
   if (cfg.cricket?.refreshMs && !cfg.cricket.listMs) c.listMs = cfg.cricket.refreshMs;
   const configured = !!c.apiKey;
   const mem = new Map();
@@ -222,7 +222,15 @@ export function createRealFeed({ store, cfg, log = console, fetchImpl = fetch })
       cached('real:list', force ? 0 : c.listMs, async () => (await call('cricScore')).map(normaliseScoreRow)),
       cached('real:details', force ? 0 : c.detailsMs, async () => (await call('currentMatches?offset=0')).map(normaliseMatch)),
     ]);
-    const matches = mergeLists(list?.data || [], details?.data || []);
+    const listAt = Date.parse(list?.fetchedAt || 0) || 0;
+    // A scorecard someone opened is often newer than the list: let its score win.
+    const matches = await Promise.all(mergeLists(list?.data || [], details?.data || []).map(async (m) => {
+      if (m.state !== 'live') return m;
+      const sc = await kvRead(`real:sc:${m.id}`);
+      if (!sc?.data?.match || (Date.parse(sc.fetchedAt) || 0) <= listAt) return m;
+      const f = sc.data.match;
+      return { ...m, state: f.state || m.state, status: f.status || m.status, score: f.score?.length ? f.score : m.score };
+    }));
     const fetchedAt = list?.fetchedAt || details?.fetchedAt || null;
     return {
       configured: true,

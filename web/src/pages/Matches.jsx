@@ -58,7 +58,7 @@ export default function Matches({ mode, views, demo, real, query, openMatch, onS
 
   return (
     <div className="page">
-      <PageHeader title="Matches" sub={updated || 'Live, upcoming and recent matches'} end={real.data?.configured ? <button type="button" className="iconbtn" onClick={() => real.refresh()} aria-label="Refresh matches"><RotateCw size={18} className={real.loading ? 'spin' : ''} aria-hidden="true" /></button> : null} />
+      <PageHeader title="Pick a match" sub={`Tap any match to open its live centre${updated ? `. ${updated}` : ''}`} end={real.data?.configured ? <button type="button" className="iconbtn" onClick={() => real.refresh()} aria-label="Refresh matches"><RotateCw size={18} className={real.loading ? 'spin' : ''} aria-hidden="true" /></button> : null} />
       <div className="stack">
         <label className="search">
           <Search size={18} aria-hidden="true" />
@@ -82,7 +82,7 @@ export default function Matches({ mode, views, demo, real, query, openMatch, onS
           {featured && (
             <ScoreCard v={featured} variant="hero" detail={false}>
               <div className="score__actions">
-                <button type="button" className="btn btn--primary btn--sm" onClick={() => openMatch(featured.id)}>View scorecard</button>
+                <button type="button" className="btn btn--primary btn--sm" onClick={() => openMatch(featured.id)}>Open match centre</button>
                 <button type="button" className="btn btn--secondary btn--sm" onClick={() => openMatch(featured.id, '/predict')}>Pick the winner</button>
               </div>
             </ScoreCard>

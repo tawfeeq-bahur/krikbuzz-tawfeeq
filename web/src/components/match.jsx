@@ -157,6 +157,53 @@ function FaceOff({ v }) {
   );
 }
 
+/** Broadcast-style strip: who is batting, this over, who is bowling. Small, like a TV score bug. */
+export function Broadcast({ v }) {
+  if (!v || v.state !== 'live') return null;
+  const est = winEstimate(v);
+  const balls = v.thisOver || [];
+  const legal = balls.filter((b) => b.extraType !== 'wide' && b.extraType !== 'noball').length;
+  const bat = v.batIdx >= 0 ? v.teams[v.batIdx] : null;
+  return (
+    <div className="bc">
+      {(v.batters.length || v.bowler || balls.length) ? <div className="bc__bar">
+        <div className="bc__bat">
+          {v.batters.length ? v.batters.map((b) => (
+            <div key={b.name} className={`bc__p ${b.striker ? 'is-on' : ''}`}>
+              <span className="bc__name">{b.name}{b.striker ? <i className="bc__bat-ic" aria-label="on strike" /> : null}</span>
+              <b className="num">{b.runs ?? 0}<small>{b.balls !== null && b.balls !== undefined ? ` (${b.balls})` : ''}</small></b>
+            </div>
+          )) : <div className="bc__p"><span className="bc__name muted">Batters not in the data yet</span></div>}
+        </div>
+        <div className="bc__mid">
+          {balls.length ? (
+            <div className="bc__over" aria-label={`This over: ${balls.map((b) => b.label || b.totalRuns).join(', ')}`}>
+              {balls.map((b) => <Slot key={b.seq} ball={b} />)}
+              {Array.from({ length: Math.max(0, 6 - legal) }, (_, i) => <Slot key={`e${i}`} />)}
+            </div>
+          ) : (
+            <div className="bc__team"><b>{bat?.short || ''}</b><span className="num">{v.runs ?? '-'}/{v.wickets ?? 0}</span><small className="num">{v.overs ? `${v.overs} ov` : ''}</small></div>
+          )}
+        </div>
+        <div className="bc__bowl">
+          {v.bowler ? (
+            <div className="bc__p">
+              <span className="bc__name"><small>{v.bowler.label === 'Bowling' ? 'Bowling' : v.bowler.label}</small>{v.bowler.name}</span>
+              <b className="num">{v.bowler.wickets ?? 0}-{v.bowler.runs ?? 0}<small> ({v.bowler.overs ?? 0})</small></b>
+            </div>
+          ) : <div className="bc__p"><span className="bc__name muted">Bowler not in the data yet</span></div>}
+        </div>
+      </div> : null}
+      <div className="bc__chips">
+        {v.crr !== null && <span className="bc__chip">Run rate <b className="num">{v.crr.toFixed(2)}</b></span>}
+        {v.rrr ? <span className="bc__chip">Required <b className="num">{v.rrr.toFixed(2)}</b></span> : null}
+        {v.limitBalls ? <span className="bc__chip">Overs <b className="num">{oversText(v.balls)}/{v.limitBalls / 6}</b></span> : null}
+        {est && <span className="bc__chip" title={`Run-rate model, not AI: ${est.basis}`}>Win estimate <b className="num">{est.team.short || est.team.name} {est.pct}%</b></span>}
+      </div>
+    </div>
+  );
+}
+
 export function ScoreCard({ v, fresh, detail = true, to, children, extra, variant }) {
   if (!v) return null;
   const status = v.state === 'live'
@@ -185,9 +232,11 @@ export function ScoreCard({ v, fresh, detail = true, to, children, extra, varian
         {(v.venue || v.series) && <p className="score__venue">{v.venue || v.series}</p>}
       </div>
       {extra}
-      {track ? <><div className="score__div" /><OverTrack v={v} /></> : null}
-      {hasData ? <><div className="score__div" /><Rates v={v} /><Estimate v={v} /></> : null}
-      {crease ? <><div className="score__div" /><Crease v={v} /></> : null}
+      {variant === 'hero' ? <Broadcast v={v} /> : <>
+        {track ? <><div className="score__div" /><OverTrack v={v} /></> : null}
+        {hasData ? <><div className="score__div" /><Rates v={v} /><Estimate v={v} /></> : null}
+        {crease ? <><div className="score__div" /><Crease v={v} /></> : null}
+      </>}
       {children}
     </>
   );

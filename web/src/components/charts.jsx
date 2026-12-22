@@ -1,12 +1,13 @@
 // Match charts drawn in plain SVG from the scorecard data only. Nothing is estimated or filled in.
 // Series colours (validated for colour-blind separation and contrast on the burgundy surface):
 // 1st innings gold, 2nd innings teal, wickets rose.
+import { winEstimate } from '../lib/match.js';
 import { useEffect, useRef, useState } from 'react';
 
 export const SERIES = ['#C3923E', '#3FA9C4'];
 export const WICKET = '#E0607A';
-const SURFACE = '#1E0A12';
-const GRID = 'rgba(232,196,119,.10)';
+const SURFACE = '#34020A';
+const GRID = 'rgba(214,132,80,.14)';
 const AXIS = '#9C8F8E';
 
 const ballsOf = (overs) => {
@@ -331,6 +332,147 @@ export function CallsRing({ exact, near, missed }) {
           {parts.map((p) => <li key={p.id}><i style={{ background: p.color }} aria-hidden="true" /><span>{p.id}</span><b className="num">{p.v}</b><small className="num">{Math.round((p.v / total) * 100)}%</small></li>)}
         </ul>
       </div>
+    </VizCard>
+  );
+}
+
+
+/* ---------------- Chase: runs needed vs balls left, rates, wickets in hand ---------------- */
+export function ChaseCard({ v }) {
+  if (!v || v.state !== 'live' || !v.target || !v.limitBalls || v.runs === null) return null;
+  const need = Math.max(0, v.target - v.runs);
+  const left = Math.max(0, v.limitBalls - v.balls);
+  const done = Math.min(1, v.runs / v.target);
+  const R = 62; const C = 2 * Math.PI * R;
+  const wk = v.wickets ?? 0;
+  const est = winEstimate(v);
+  const maxRate = Math.max(12, (v.crr || 0) * 1.15, (v.rrr || 0) * 1.15);
+  const bat = v.teams[v.batIdx];
+  return (
+    <VizCard title={`${bat.short || bat.name} chasing ${v.target}`} sub={`${need} needed from ${left} balls`}>
+      <div className="chase">
+        <svg width="150" height="150" viewBox="0 0 150 150" role="img" aria-label={`${v.runs} of ${v.target} scored`}>
+          <circle cx="75" cy="75" r={R} fill="none" stroke="rgba(214,132,80,.16)" strokeWidth="12" />
+          <circle cx="75" cy="75" r={R} fill="none" stroke={SERIES[0]} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${C * done} ${C}`} transform="rotate(-90 75 75)" />
+          <text x="75" y="72" textAnchor="middle" className="ring__big">{need}</text>
+          <text x="75" y="94" textAnchor="middle" className="viz__axis">runs needed</text>
+        </svg>
+        <div className="chase__side">
+          <div className="rate"><span>Run rate</span><span className="rate__track"><span style={{ width: `${((v.crr || 0) / maxRate) * 100}%`, background: SERIES[0] }} /></span><b className="num">{(v.crr || 0).toFixed(2)}</b></div>
+          {v.rrr ? <div className="rate"><span>Required</span><span className="rate__track"><span style={{ width: `${(v.rrr / maxRate) * 100}%`, background: SERIES[1] }} /></span><b className="num">{v.rrr.toFixed(2)}</b></div> : null}
+          <div className="wk" aria-label={`${10 - wk} wickets in hand`}>
+            <span>Wickets in hand</span>
+            <span className="wk__pips">{Array.from({ length: 10 }, (_, i) => <i key={i} className={i < 10 - wk ? 'is-on' : ''} />)}</span>
+            <b className="num">{10 - wk}</b>
+          </div>
+          {est && <p className="viz__note">Win estimate {est.team.short || est.team.name} {est.pct}%. Run-rate model, not AI.</p>}
+        </div>
+      </div>
+    </VizCard>
+  );
+}
+
+/* ---------------- First innings: projected total at different scoring rates ---------------- */
+export function ProjectedScore({ v }) {
+  if (!v || v.state !== 'live' || v.target || !v.limitBalls || v.runs === null || v.balls < 6) return null;
+  const left = Math.max(0, v.limitBalls - v.balls);
+  const cur = v.crr || 0;
+  const rates = [...new Set([Number(cur.toFixed(2)), 6, 8, 10, 12])].sort((a, b) => a - b);
+  const rows = rates.map((r) => ({ r, total: Math.round(v.runs + (r * left) / 6), isCur: r === Number(cur.toFixed(2)) }));
+  const max = Math.max(...rows.map((x) => x.total));
+  const bat = v.teams[v.batIdx];
+  return (
+    <VizCard title={`Projected total, ${bat.short || bat.name}`} sub={`${v.runs} now, ${oversTxt(left)} overs to go. If they score at...`}>
+      <ul className="hbars">
+        {rows.map((x) => (
+          <li key={x.r} className={x.isCur ? 'is-cur' : ''}>
+            <span className="hbars__name">{x.isCur ? `${x.r.toFixed(2)} (now)` : `${x.r} an over`}</span>
+            <span className="hbars__track"><span style={{ width: `${(x.total / max) * 100}%` }} /></span>
+            <span className="hbars__val num"><b>{x.total}</b></span>
+          </li>
+        ))}
+      </ul>
+    </VizCard>
+  );
+}
+const oversTxt = (balls) => `${Math.floor(balls / 6)}${balls % 6 ? `.${balls % 6}` : ''}`;
+
+/* ---------------- Both innings side by side ---------------- */
+export function InningsCompare({ v }) {
+  const rows = (v?.teams || []).map((t, i) => ({ t, i, s: t.score })).filter((x) => x.s && x.s.runs !== null && x.s.runs !== undefined);
+  if (rows.length < 1) return null;
+  const max = Math.max(v.target || 0, ...rows.map((x) => x.s.runs));
+  return (
+    <VizCard title="Innings so far" sub={v.target ? `Target ${v.target}` : 'Runs, wickets and run rate'}>
+      <div className="icmp">
+        {rows.map(({ t, i, s }) => {
+          const b = ballsOf(s.overs);
+          const rate = b ? ((s.runs * 6) / b).toFixed(2) : '-';
+          return (
+            <div key={t.name} className="icmp__row">
+              <div className="icmp__head"><b>{t.short || t.name}</b><span className="num"><b>{s.runs}/{s.wickets ?? 0}</b> <small>({s.overs ?? 0} ov), RR {rate}</small></span></div>
+              <div className="icmp__track">
+                <span style={{ width: `${(s.runs / max) * 100}%`, background: SERIES[i] }} />
+                {v.target && i === v.batIdx ? <i className="icmp__target" style={{ left: `${(v.target / max) * 100}%` }} title={`Target ${v.target}`} /> : null}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </VizCard>
+  );
+}
+
+/* ---------------- Partnerships (needs fall-of-wicket data) ---------------- */
+export function Partnerships({ inn }) {
+  if (!inn || !inn.fow) return null;
+  const list = [];
+  let prev = 0;
+  inn.fow.forEach((f) => { list.push({ k: `w${f.wicket}`, label: `${f.wicket}${['st', 'nd', 'rd'][f.wicket - 1] || 'th'} wicket`, runs: f.runs - prev, out: f.batter }); prev = f.runs; });
+  if (inn.partnership && inn.current) list.push({ k: 'now', label: 'Current', runs: inn.partnership.runs, balls: inn.partnership.balls, now: true });
+  const shown = list.filter((x) => x.runs >= 0);
+  if (shown.length < 2) return null;
+  const max = Math.max(1, ...shown.map((x) => x.runs));
+  return (
+    <VizCard title={`Partnerships, ${inn.short}`} sub="Runs added for each wicket">
+      <ul className="hbars">
+        {shown.map((x) => (
+          <li key={x.k} className={x.now ? 'is-cur' : ''}>
+            <span className="hbars__name">{x.label}</span>
+            <span className="hbars__track"><span style={{ width: `${Math.max(3, (x.runs / max) * 100)}%`, background: x.now ? SERIES[0] : SERIES[1] }} /></span>
+            <span className="hbars__val num"><b>{x.runs}</b>{x.balls ? <small> ({x.balls})</small> : null}</span>
+          </li>
+        ))}
+      </ul>
+    </VizCard>
+  );
+}
+
+/* ---------------- How the wickets fell ---------------- */
+const HOW = [['Caught', /^c\s|caught/i], ['Bowled', /^b\s|bowled/i], ['LBW', /lbw/i], ['Run out', /run ?out/i], ['Stumped', /^st\s|stumped/i]];
+export function Dismissals({ innings }) {
+  const counts = new Map();
+  for (const inn of innings) for (const b of inn.batting) {
+    const how = String(b.how || '');
+    if (!how || /not out|batting|did not bat|^$/i.test(how)) continue;
+    const hit = HOW.find(([, re]) => re.test(how.trim()));
+    const k = hit ? hit[0] : 'Other';
+    counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  const rows = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  if (!rows.length) return null;
+  const max = Math.max(...rows.map((r) => r[1]));
+  return (
+    <VizCard title="How the wickets fell" sub={`${rows.reduce((a, r) => a + r[1], 0)} wickets, both sides`}>
+      <ul className="hbars">
+        {rows.map(([k, n]) => (
+          <li key={k}>
+            <span className="hbars__name">{k}</span>
+            <span className="hbars__track"><span style={{ width: `${(n / max) * 100}%`, background: WICKET }} /></span>
+            <span className="hbars__val num"><b>{n}</b></span>
+          </li>
+        ))}
+      </ul>
     </VizCard>
   );
 }

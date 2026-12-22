@@ -1,4 +1,4 @@
-import { Search, ChevronRight, Bell, BellRing, Globe2, Trophy, Radio } from 'lucide-react';
+import { ChevronRight, Bell, BellRing, Globe2, Trophy, Radio, ArrowLeftRight, BarChart3 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { usePrefs } from '../hooks/usePrefs.jsx';
 import { Link, navigate } from '../router.jsx';
@@ -6,7 +6,7 @@ import { Section, TextLink, TeamLogo, Empty, Avatar, useToast } from '../compone
 import { ScoreCard, MatchRow } from '../components/match.jsx';
 import { fmtDay, fmtClock } from '../lib/format.js';
 import { demoInnings, realInnings } from '../lib/innings.js';
-import { Manhattan, Worm, TopScorers, RunSources } from '../components/charts.jsx';
+import { Manhattan, Worm, TopScorers, RunSources, BowlingFigures, ChaseCard, ProjectedScore, InningsCompare, Partnerships, Dismissals } from '../components/charts.jsx';
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 
@@ -44,27 +44,34 @@ export default function Home({ mode, v, views, m, real, detail, fresh, openMatch
   const others = views.filter((x) => x.state === 'live' && x.id !== v?.id).slice(0, 3);
   const innings = !v ? [] : mode === 'demo' ? demoInnings(v.card, teamName) : realInnings(detail?.data?.scorecard, v.teams);
   const cur = innings[innings.length - 1];
-  const charts = !innings.length ? null : mode === 'demo' ? (
-    <Section title="Match analysis" note="Drawn from the ball-by-ball scorecard. Hover or tap for exact numbers.">
-      <div className="vizgrid vizgrid--2">
-        <Worm innings={innings} maxOvers={v.limitBalls ? v.limitBalls / 6 : null} target={v.target} />
-        <Manhattan innings={innings} maxOvers={v.limitBalls ? v.limitBalls / 6 : null} />
-        <TopScorers inn={cur} limit={4} />
-        <RunSources innings={innings} />
-      </div>
-    </Section>
-  ) : (
-    <Section title="Match analysis" note="From the official scorecard.">
-      <div className="vizgrid vizgrid--2">
-        <TopScorers inn={cur} limit={5} />
-        <RunSources innings={innings} />
-      </div>
+  const prev = innings.length > 1 ? innings[innings.length - 2] : null;
+  const reason = detail?.data?.reason;
+  const maxOvers = v?.limitBalls ? v.limitBalls / 6 : null;
+  const charts = !v ? null : (
+    <Section title="Match analysis" note={mode === 'demo' ? 'Drawn from the ball-by-ball scorecard. Hover or tap for exact numbers.' : 'From the official CricketData.org scorecard. The free feed has no ball-by-ball data, so there is no worm or Manhattan for real matches.'}>
+      {innings.length ? (
+        <div className="vizgrid vizgrid--3">
+          {mode === 'demo' && <Worm innings={innings} maxOvers={maxOvers} target={v.target} />}
+          {mode === 'demo' && <Manhattan innings={innings} maxOvers={maxOvers} />}
+          <TopScorers inn={cur} limit={5} />
+          <BowlingFigures inn={cur} limit={5} />
+          {mode === 'demo' && <Partnerships inn={cur} />}
+          <RunSources innings={innings} />
+          {prev && <TopScorers inn={prev} limit={5} />}
+          {prev && <BowlingFigures inn={prev} limit={5} />}
+          <Dismissals innings={innings} />
+        </div>
+      ) : (
+        <div className="group"><Empty small icon={BarChart3} title={reason === 'quota' ? 'Batting and bowling charts are paused for today' : detail?.loading ? 'Loading the scorecard' : v.state === 'upcoming' ? 'Charts start when play starts' : 'Batting and bowling charts appear with the scorecard'}>
+          {reason === 'quota' ? 'The free CricketData.org key has used its 100 calls for today. Scores above still update; charts return after the daily reset.' : null}
+        </Empty></div>
+      )}
     </Section>
   );
   const scoreTo = mode === 'demo' ? '/scorecard' : v ? `/scorecard/${encodeURIComponent(v.id)}` : '/matches';
 
   const main = v ? (
-    <ScoreCard v={v} fresh={fresh} variant="hero">
+    <ScoreCard v={v} fresh={fresh} variant="hero" detail={false}>
       <div className="score__actions">
         <Link to={scoreTo} className="btn btn--primary btn--sm">Full scorecard</Link>
         <Link to="/predict" className="btn btn--secondary btn--sm">{mode === 'demo' ? 'Predict the next over' : 'Pick the winner'}</Link>
@@ -124,25 +131,27 @@ export default function Home({ mode, v, views, m, real, detail, fresh, openMatch
     </>
   );
 
+  const sideViz = !v ? null : v.target ? <ChaseCard v={v} /> : <ProjectedScore v={v} />;
   return (
     <div className="page">
       <div className="hello">
         <div>
           <h1>{greeting()}{first ? `, ${first}` : ''}</h1>
-          <p>{mode === 'demo' ? 'The simulator bowls a ball every few seconds' : 'Live scores from around the world'}</p>
+          <p>{mode === 'demo' ? 'The simulator bowls a ball every few seconds' : v ? `${v.teams[0].name} v ${v.teams[1].name}` : 'Live scores from around the world'}</p>
         </div>
-        <Link to="/matches" className="roundbtn" aria-label="Find a match"><Search size={18} aria-hidden="true" /></Link>
+        {mode === 'live' && <Link to="/matches" className="btn btn--secondary btn--sm"><ArrowLeftRight size={16} aria-hidden="true" />Change match</Link>}
       </div>
-      <div className="cols">
-        <div>{main}{mode === 'live' ? <>
-      {others.length > 0 && (
-        <Section title="Live matches" action={<TextLink to="/matches?f=live">See all</TextLink>}>
+      <div className="hgrid">
+        <div className="hgrid__main">{main}</div>
+        {v && <div className="hgrid__side">{sideViz}<InningsCompare v={v} /></div>}
+      </div>
+      {charts}
+      {mode === 'live' && others.length > 0 && (
+        <Section title="Other live matches" action={<TextLink to="/matches?f=live">See all</TextLink>}>
           <div className="group mgrid mgrid--3">{others.map((x) => <MatchRow key={x.id} v={x} onOpen={() => openMatch(x.id)} />)}</div>
         </Section>
       )}
-      </> : null}{charts}</div>
-        <div className="rail">{side}</div>
-      </div>
+      <div className="vizgrid vizgrid--2">{side}</div>
     </div>
   );
 }

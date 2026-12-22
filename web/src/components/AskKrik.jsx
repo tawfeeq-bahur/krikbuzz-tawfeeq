@@ -138,7 +138,7 @@ export function AskPanel({ v, page, autoFocus = false, seed = null }) {
   );
 }
 
-export const railVisible = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1200px)').matches;
+export const railVisible = () => typeof document !== 'undefined' && !!document.querySelector('.rr')?.offsetParent;
 export const openAsk = () => window.dispatchEvent(new Event(railVisible() ? 'kb:rail-ask' : 'kb:ask'));
 
 /** Floating button + sheet (right panel on desktop). Knows which page it was opened from. */

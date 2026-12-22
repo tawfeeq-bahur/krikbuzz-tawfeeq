@@ -72,7 +72,13 @@ export function realView(m, sc = null) {
     rrr: target && limitBalls && limitBalls > curBalls ? rr(Math.max(0, target - (cur?.runs ?? 0)), limitBalls - curBalls) : null,
     line: bat ? line({ batting: bat, target, runs: cur?.runs ?? 0, balls: curBalls, limitBalls, state: m.state, status: m.status }) : (m.status || ''),
     batters: atCrease.map((b) => ({ name: b.name, runs: b.runs, balls: b.balls, striker: false })),
-    bowler: bowlers[0] ? { name: bowlers[0].name, wickets: bowlers[0].wickets, runs: bowlers[0].runs, overs: bowlers[0].overs, label: 'Best bowler' } : null,
+    bowler: (() => {
+      // The feed does not name the current bowler. A bowler part-way through an over
+      // (e.g. 3.2) must be the one bowling; otherwise show the best figures, labelled so.
+      const midOver = m.state === 'live' && lastInn ? lastInn.bowling.find((b) => { const o = Number(b.overs); return o && Math.round((o % 1) * 10) > 0; }) : null;
+      const b = midOver || bowlers[0];
+      return b ? { name: b.name, wickets: b.wickets, runs: b.runs, overs: b.overs, economy: b.economy, label: midOver ? 'Bowling' : 'Best bowler' } : null;
+    })(),
     thisOver: null,
     asOf: cur ? `${cur.overs} overs` : null,
   };
