@@ -163,7 +163,9 @@ export function winEstimate(v) {
     if (v.balls < 6) return null;
     const projected = projectedTotal(v);
     const par = PAR[v.limitBalls / 6] || (v.limitBalls / 6) * 8.2;
-    p = logistic((projected - par) / (par * 0.1));
+    // Early on a projection says little: pull towards 50/50 until the innings is well under way.
+    const progress = clamp(v.balls / v.limitBalls, 0, 1);
+    p = 0.5 + (logistic((projected - par) / (par * 0.12)) - 0.5) * (0.3 + 0.5 * progress);
     basis = `projected ${projected} against a par of about ${Math.round(par)}`;
   }
   const pct = Math.round(clamp(p, 0.03, 0.97) * 100);
