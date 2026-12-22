@@ -14,44 +14,46 @@ export function StatePill({ state, small }) {
   return <span className={`kpill kpill--up ${small ? 'kpill--sm' : ''}`}>Upcoming</span>;
 }
 
-function Side({ t, v, i, size }) {
-  const batting = v.batIdx === i;
-  const multi = t.innings.length > 1;
+/** One team on one line: logo, name, then the score lined up on the right. */
+function TeamLine({ t, v, i, size = 32, compact = false }) {
+  const batting = v.state === 'live' && v.batIdx === i;
+  const sc = t.innings.length > 1 ? t.innings.map(scoreOf).join(' & ') : t.score ? scoreOf(t.score) : null;
+  const ov = t.innings.length <= 1 && t.score && t.score.overs !== null && t.score.overs !== undefined ? t.score.overs : null;
   return (
-    <div className={`hside ${i === 1 ? 'hside--r' : ''}`}>
-      <TeamBadge team={t} size={size} className="hside__flag" />
-      <div className="hside__txt">
-        <span className="hside__code">{t.short || t.name}</span>
-        {t.score ? (
-          <>
-            <span className={`hside__score num ${batting ? 'is-bat' : ''}`}>{multi ? t.innings.map(scoreOf).join(' & ') : scoreOf(t.score)}</span>
-            {t.score.overs !== null && t.score.overs !== undefined && <span className="hside__ov num">({t.score.overs} ov)</span>}
-          </>
-        ) : <span className="hside__yet">{v.state === 'upcoming' ? '' : 'Yet to bat'}</span>}
-      </div>
+    <div className={`tline ${batting ? 'is-bat' : ''} ${compact ? 'tline--sm' : ''}`}>
+      <TeamBadge team={t} size={size} />
+      <span className="tline__name">
+        <span className="tline__full">{t.name}</span>
+        <span className="tline__short">{t.short || t.name}</span>
+        {batting && <span className="tline__bat" aria-label="batting" />}
+      </span>
+      {sc ? (
+        <span className="tline__score num">{sc}{ov !== null && <small> ({ov})</small>}</span>
+      ) : <span className="tline__yet">{v.state === 'upcoming' ? '' : 'Yet to bat'}</span>}
     </div>
   );
 }
 
-/** Big score card used on Home, Scorecard, Chat and Predict. */
-export function MatchHero({ v, children, showEstimate = false, size = 64, to }) {
+/** Score card used on Home, Scorecard, Chat and Predict. */
+export function MatchHero({ v, children, showEstimate = false, size = 36, to }) {
   if (!v) return null;
   const est = showEstimate ? winEstimate(v) : null;
-  const pillText = v.state === 'live' ? (v.batIdx >= 0 ? `${v.teams[v.batIdx].name} batting` : 'Live') : v.state === 'upcoming' ? `${fmtDay(v.startsAt)} · ${fmtClock(v.startsAt)}` : (v.status || 'Result');
+  const status = v.state === 'live'
+    ? (v.target && v.line ? v.line : v.batIdx >= 0 ? `${v.teams[v.batIdx].name} batting` : 'Live')
+    : v.state === 'upcoming' ? `Starts ${fmtDay(v.startsAt)} · ${fmtClock(v.startsAt)}` : (v.status || 'Result');
   const body = (
     <>
       <div className="hero2__top">
-        <span className="hero2__tag">{v.state === 'live' && <span className="kdot" />}{v.state === 'live' ? 'Live' : v.state === 'upcoming' ? 'Upcoming' : 'Result'}{v.format ? ` · ${v.format}` : ''}</span>
+        <StatePill state={v.state} small />
+        {v.format && <span className="hero2__fmt">{v.format}</span>}
         {v.kind === 'demo' && <span className="sim-tag">Simulated</span>}
-        {v.venue ? <span className="hero2__venue"><MapPin size={14} aria-hidden="true" />{v.venue}</span> : <span className="hero2__venue">{v.series}</span>}
       </div>
-      <div className="hero2__teams">
-        <Side t={v.teams[0]} v={v} i={0} size={size} />
-        <span className="hero2__div" aria-hidden="true" />
-        <Side t={v.teams[1]} v={v} i={1} size={size} />
+      <div className="hero2__rows">
+        <TeamLine t={v.teams[0]} v={v} i={0} size={size} />
+        <TeamLine t={v.teams[1]} v={v} i={1} size={size} />
       </div>
-      <div className="hero2__pill"><span className={`goldpill ${v.state === 'result' ? 'goldpill--done' : ''}`}>{pillText}</span></div>
-      {v.state === 'live' && v.line && v.target && <p className="hero2__line">{v.line}</p>}
+      <p className={`hero2__status ${v.state === 'result' ? 'is-done' : ''}`}>{status}</p>
+      {(v.venue || v.series) && <p className="hero2__venue"><MapPin size={13} aria-hidden="true" /><span>{v.venue || v.series}</span></p>}
       {est && <EstimatePanel v={v} est={est} />}
       {children}
     </>
@@ -114,42 +116,22 @@ export function ThisOver({ v }) {
 
 /** List card in the "Live Matches" style. */
 export function MatchRow({ v, onOpen }) {
-  const bat = v.batIdx >= 0 ? v.teams[v.batIdx] : null;
-  const centre = bat?.score || (v.state === 'result' ? v.teams[0].score : null);
-  const other = (i) => {
-    const t = v.teams[i];
-    return (
-      <div className={`mrow__team ${i === 1 ? 'mrow__team--r' : ''}`}>
-        <TeamBadge team={t} size={44} />
-        <div className="mrow__tt">
-          <b>{t.name}</b>
-          {v.state !== 'upcoming' && (i === 1 || v.state === 'result') && <small className="num">{t.score ? `${scoreOf(t.score)}${t.score.overs !== null && t.score.overs !== undefined ? ` (${t.score.overs})` : ''}` : 'Yet to bat'}</small>}
-        </div>
-      </div>
-    );
-  };
+  const status = v.state === 'upcoming' ? `${fmtDay(v.startsAt)} · ${fmtClock(v.startsAt)}`
+    : v.state === 'live' ? (v.line || (v.batIdx >= 0 ? `${v.teams[v.batIdx].short} batting` : 'Live')) : (v.status || 'Result');
   return (
     <button type="button" className={`kcard mrow ${v.state === 'live' ? 'is-live' : ''}`} onClick={() => onOpen(v)}>
       <div className="mrow__top">
-        <span className="mrow__series">{v.format ? `${v.format} · ` : ''}{v.series}</span>
+        <span className="mrow__series">{v.format ? `${v.format} · ` : ''}{v.series || v.name}</span>
         <StatePill state={v.state} small />
-        <ChevronRight size={18} aria-hidden="true" />
       </div>
-      <div className="mrow__body">
-        {other(0)}
-        <div className="mrow__mid">
-          {v.state === 'upcoming' ? <span className="mrow__vs">vs</span> : v.state === 'live' && centre ? (
-            <><b className="num">{scoreOf(centre)}</b>{centre.overs !== null && centre.overs !== undefined && <small className="num">({centre.overs} ov)</small>}</>
-          ) : <span className="mrow__vs">vs</span>}
-        </div>
-        {other(1)}
+      <div className="mrow__rows">
+        <TeamLine t={v.teams[0]} v={v} i={0} size={28} compact />
+        <TeamLine t={v.teams[1]} v={v} i={1} size={28} compact />
       </div>
-      <div className="mrow__foot">
-        {v.state === 'upcoming' ? (
-          <span><CalendarDays size={14} aria-hidden="true" />{fmtDay(v.startsAt)} · {fmtClock(v.startsAt)}</span>
-        ) : v.venue ? <span><MapPin size={14} aria-hidden="true" />{v.venue}</span> : <span />}
-        {v.state === 'live' && bat && <span className="goldpill goldpill--sm">{v.line}</span>}
-        {v.state === 'result' && <span className="mrow__res">{v.status}</span>}
+      <div className={`mrow__foot ${v.state === 'live' ? 'is-live' : v.state === 'result' ? 'is-done' : ''}`}>
+        {v.state === 'upcoming' && <CalendarDays size={13} aria-hidden="true" />}
+        <span>{status}</span>
+        <ChevronRight size={16} aria-hidden="true" />
       </div>
     </button>
   );

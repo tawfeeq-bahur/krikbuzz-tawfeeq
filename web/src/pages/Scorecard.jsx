@@ -88,11 +88,14 @@ export default function Scorecard({ mode, v, detail, teamName }) {
       <PageTitle back title="Scorecard" sub={`${v.teams[0].name} vs ${v.teams[1].name}${v.series ? ` · ${v.series}` : ''}${v.format ? ` · ${v.format}` : ''}`} right={<StatePill state={v.state} />} />
       <div className="cols">
         <div className="cols__main">
-          <MatchHero v={v} size={72}>
-            <div className="hero2__meta">
-              <span><CalendarDays size={15} aria-hidden="true" />{v.venue || v.series}{v.startsAt && v.state !== 'live' ? ` · ${fmtDate(v.startsAt)}` : ''}</span>
-              <span>{v.target ? `Target: ${v.target}` : detail?.data?.scorecard?.toss ? <><Coins size={14} aria-hidden="true" />{detail.data.scorecard.toss.winner} chose to {detail.data.scorecard.toss.choice}</> : v.state === 'live' ? 'Target: not set' : ''}</span>
-            </div>
+          <MatchHero v={v}>
+            {(v.target || detail?.data?.scorecard?.toss || (v.startsAt && v.state !== 'live')) && (
+              <p className="hero2__extra">
+                {v.target ? <span>Target <b className="num">{v.target}</b></span> : null}
+                {detail?.data?.scorecard?.toss ? <span><Coins size={13} aria-hidden="true" />{detail.data.scorecard.toss.winner} chose to {detail.data.scorecard.toss.choice}</span> : null}
+                {v.startsAt && v.state !== 'live' ? <span><CalendarDays size={13} aria-hidden="true" />{fmtDate(v.startsAt)}</span> : null}
+              </p>
+            )}
             {v.kind === 'real' && (
               <div className="follow-row">
                 {v.teams.map((t) => (
