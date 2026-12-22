@@ -1,20 +1,29 @@
 import { useEffect, useState } from 'react';
-import { Trophy, Target, Crosshair, Flame, Medal, Award, Star, User, Lock, X } from 'lucide-react';
+import { Trophy, Target, Crosshair, Flame, Medal, Award, Star, User, Lock, X, Hash, CalendarDays, Settings as Gear } from 'lucide-react';
 import { api } from '../api.js';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { usePrefs } from '../hooks/usePrefs.jsx';
 import { Link } from '../router.jsx';
-import { PageHeader, Section, Stats, Avatar, Empty, TextLink } from '../components/ui.jsx';
+import { PageHeader, Section, Segmented, Avatar, Empty, TextLink, TeamLogo } from '../components/ui.jsx';
 import { ago } from '../lib/format.js';
 
 const BADGE_ICON = { first: Target, sharp: Crosshair, streak: Flame, century: Trophy, regular: Medal, voice: Award };
 
-export default function Profile({ mode }) {
+function Strip({ items }) {
+  return (
+    <div className="pstrip">
+      {items.map(({ icon: I, value, label }) => <div key={label}><I size={22} aria-hidden="true" /><span><b className="num">{value}</b><small>{label}</small></span></div>)}
+    </div>
+  );
+}
+
+export default function Profile() {
   const { user, openAuth } = useAuth();
   const { prefs, toggleFollow } = usePrefs();
   const [s, setS] = useState(null);
   const [err, setErr] = useState('');
   const [picks, setPicks] = useState(null);
+  const [tab, setTab] = useState('overview');
   useEffect(() => {
     if (!user) return;
     api('/me/stats').then(setS).catch((e) => setErr(e.message));
@@ -34,77 +43,104 @@ export default function Profile({ mode }) {
     );
   }
 
-  const since = s?.user?.createdAt ? new Date(s.user.createdAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : null;
-  const demoStats = s ? [
-    { label: 'Points', value: s.points.toLocaleString() },
-    { label: 'Rank', value: s.rank ? `#${s.rank}` : '-' },
-    { label: 'Accuracy', value: `${s.accuracy}%` },
-    { label: 'Exact calls', value: s.exact },
-    { label: 'Best streak', value: s.bestStreak },
-    { label: 'Matches', value: s.matchesPlayed },
-  ] : null;
-  const pickStats = picks ? [{ label: 'Points', value: picks.points }, { label: 'Right', value: picks.won }, { label: 'Picks', value: picks.picks.length }] : null;
-  const first = mode === 'live' ? 'picks' : 'demo';
+  const since = s?.user?.createdAt ? new Date(s.user.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+  const earned = s ? s.achievements.filter((a) => a.earned).length : 0;
 
-  const demoBlock = demoStats && <Section key="demo" title="Over predictions" note={`${s.settled} scored calls, ${s.near} one range off. Current streak ${s.streak}.`}><Stats items={demoStats} /></Section>;
-  const pickBlock = pickStats && <Section key="picks" title="Winner picks" note={mode === 'live' ? `${picks.settled} decided so far.` : 'Switch to live data to pick winners on real matches.'}><Stats items={pickStats} /></Section>;
+  const badges = s && (
+    <div className="badges">
+      {s.achievements.map((a) => {
+        const I = BADGE_ICON[a.id] || Award;
+        return (
+          <div key={a.id} className={`badge ${a.earned ? 'is-earned' : ''}`}>
+            {a.earned ? <I size={22} aria-hidden="true" /> : <Lock size={18} aria-hidden="true" />}
+            <b>{a.name}</b>
+            <small>{a.desc}</small>
+            {!a.earned && <span className="bar" role="img" aria-label={`${a.progress} of ${a.goal}`}><span style={{ width: `${(a.progress / a.goal) * 100}%` }} /></span>}
+          </div>
+        );
+      })}
+    </div>
+  );
+  const history = s && (
+    <div className="group">
+      {s.history.length ? s.history.map((h, i) => (
+        <div key={i} className="row">
+          <span className="row__main">
+            <span className="row__title">Over {h.over + 1}: you said {h.bucket}</span>
+            <span className="row__meta">Match {h.cycle}, innings {h.innings}{h.actualRuns !== null && h.actualRuns !== undefined ? `, went for ${h.actualRuns}` : ''}, {ago(h.at)}</span>
+          </span>
+          <span className="row__end num">{h.status === 'scored' ? <b style={{ color: h.points ? 'var(--c-success)' : 'var(--c-text-3)' }}>+{h.points}</b> : h.status === 'void' ? 'Void' : 'Pending'}</span>
+        </div>
+      )) : <Empty small title="No predictions yet" action={<TextLink to="/predict">Predict the next over</TextLink>} />}
+    </div>
+  );
 
   return (
-    <div className="page page--narrow">
-      <div className="who-head">
-        <Avatar name={user.name} size="lg" />
-        <div>
+    <div className="page">
+      <section className="phead">
+        <Avatar name={user.name} size="xl" />
+        <div className="phead__who">
           <h1>{user.name}</h1>
           <p>{user.email}</p>
-          {(since || user.role === 'admin') && <p>{since ? `Fan since ${since}` : ''}{user.role === 'admin' ? `${since ? ', ' : ''}admin` : ''}</p>}
+          {(since || user.role === 'admin') && <p className="phead__meta"><CalendarDays size={14} aria-hidden="true" />{since ? `Fan since ${since}` : ''}{user.role === 'admin' ? `${since ? ', ' : ''}admin` : ''}</p>}
         </div>
-      </div>
+        <Link to="/settings" className="btn btn--secondary btn--sm phead__act"><Gear size={16} aria-hidden="true" />Settings</Link>
+        {s && <Strip items={[
+          { icon: Trophy, value: s.points.toLocaleString(), label: 'Total points' },
+          { icon: Target, value: `${s.accuracy}%`, label: 'Exact-call accuracy' },
+          { icon: Hash, value: s.rank ? `#${s.rank}` : '-', label: 'Leaderboard rank' },
+          { icon: CalendarDays, value: s.matchesPlayed, label: 'Matches played' },
+        ]} />}
+      </section>
 
       {err && <div className="banner banner--err" role="alert">{err}</div>}
-      {!s && !err && <div className="skel" style={{ height: 200 }} />}
-      {s && (first === 'picks' ? [pickBlock, demoBlock] : [demoBlock, pickBlock])}
-
+      {!s && !err && <div className="skel" style={{ height: 240 }} />}
       {s && (
-        <Section title="Badges" action={<span className="sec__note" style={{ margin: 0 }}>{s.achievements.filter((a) => a.earned).length} of {s.achievements.length}</span>}>
-          <div className="badges">
-            {s.achievements.map((a) => {
-              const I = BADGE_ICON[a.id] || Award;
-              return (
-                <div key={a.id} className={`badge ${a.earned ? 'is-earned' : ''}`}>
-                  {a.earned ? <I size={20} aria-hidden="true" /> : <Lock size={18} aria-hidden="true" />}
-                  <b>{a.name}</b>
-                  <small>{a.desc}</small>
-                  {!a.earned && <span className="bar" role="img" aria-label={`${a.progress} of ${a.goal}`}><span style={{ width: `${(a.progress / a.goal) * 100}%` }} /></span>}
+        <>
+          <Segmented label="Profile section" value={tab} onChange={setTab} options={[{ id: 'overview', label: 'Overview' }, { id: 'calls', label: 'History' }, { id: 'badges', label: `Badges ${earned}/${s.achievements.length}` }]} />
+          {tab === 'overview' && (
+            <div className="vizgrid vizgrid--2">
+              <Section title="Account">
+                <div className="group">
+                  <div className="row"><span className="row__main"><span className="row__meta">Name</span><span className="row__title">{user.name}</span></span></div>
+                  <div className="row"><span className="row__main"><span className="row__meta">Email</span><span className="row__title">{user.email}</span></span></div>
+                  <div className="row"><span className="row__main"><span className="row__meta">Joined</span><span className="row__title">{since || '-'}</span></span></div>
                 </div>
-              );
-            })}
-          </div>
-        </Section>
+              </Section>
+              <Section title="Badges" action={<button type="button" className="tbtn" onClick={() => setTab('badges')}>See all</button>}>
+                <div className="badges badges--row">
+                  {s.achievements.slice(0, 4).map((a) => {
+                    const I = BADGE_ICON[a.id] || Award;
+                    return <div key={a.id} className={`badge ${a.earned ? 'is-earned' : ''}`}>{a.earned ? <I size={22} aria-hidden="true" /> : <Lock size={18} aria-hidden="true" />}<b>{a.name}</b></div>;
+                  })}
+                </div>
+              </Section>
+              <Section title="Teams you follow">
+                {prefs.follow.length ? (
+                  <div className="teams">
+                    {prefs.follow.map((t) => (
+                      <button key={t} type="button" className="teams__item" onClick={() => toggleFollow(t)} aria-label={`Unfollow ${t}`}>
+                        <TeamLogo team={{ name: t, short: t.slice(0, 3).toUpperCase() }} size={48} /><span>{t}</span><X size={14} aria-hidden="true" className="teams__x" />
+                      </button>
+                    ))}
+                  </div>
+                ) : <div className="group"><Empty small title="Not following any team" action={<Link to="/matches" className="tbtn">Find a match</Link>}>Open a scorecard and tap Follow.</Empty></div>}
+              </Section>
+              <Section title="Recent activity" action={<button type="button" className="tbtn" onClick={() => setTab('calls')}>See all</button>}>
+                <div className="group">
+                  {[...s.history.slice(0, 3).map((h) => ({ at: h.at, text: `Predicted ${h.bucket} for over ${h.over + 1}` })), ...(picks?.picks || []).slice(0, 3).map((p) => ({ at: p.at, text: `Picked ${p.team} in ${p.match}` }))]
+                    .sort((a, b) => b.at - a.at).slice(0, 4).map((x, i) => (
+                      <div key={i} className="row"><span className="row__icon"><Star size={14} aria-hidden="true" /></span><span className="row__main"><span className="row__title" style={{ fontWeight: 500 }}>{x.text}</span><span className="row__meta">{ago(x.at)}</span></span></div>
+                    ))}
+                  {!s.history.length && !(picks?.picks || []).length && <Empty small title="Nothing yet" />}
+                </div>
+              </Section>
+            </div>
+          )}
+          {tab === 'calls' && history}
+          {tab === 'badges' && badges}
+        </>
       )}
-
-      {s && (
-        <Section title="Recent predictions">
-          <div className="group">
-            {s.history.length ? s.history.slice(0, 8).map((h, i) => (
-              <div key={i} className="row">
-                <span className="row__main">
-                  <span className="row__title">Over {h.over + 1}: you said {h.bucket}</span>
-                  <span className="row__meta">Match {h.cycle}, innings {h.innings}{h.actualRuns !== null && h.actualRuns !== undefined ? `, went for ${h.actualRuns}` : ''}, {ago(h.at)}</span>
-                </span>
-                <span className="row__end num">{h.status === 'scored' ? <b style={{ color: h.points ? 'var(--c-success)' : 'var(--c-text-3)' }}>+{h.points}</b> : h.status === 'void' ? 'Void' : 'Pending'}</span>
-              </div>
-            )) : <Empty small title="No predictions yet" action={<TextLink to="/predict">Predict the next over</TextLink>} />}
-          </div>
-        </Section>
-      )}
-
-      <Section title="Teams you follow">
-        {prefs.follow.length ? (
-          <div className="tags">
-            {prefs.follow.map((t) => <button key={t} type="button" className="chip" onClick={() => toggleFollow(t)} aria-label={`Unfollow ${t}`}><Star size={14} fill="currentColor" aria-hidden="true" />{t}<X size={14} aria-hidden="true" /></button>)}
-          </div>
-        ) : <div className="group"><Empty small title="Not following any team" action={<Link to="/matches" className="tbtn">Find a match</Link>}>Open a scorecard and tap Follow.</Empty></div>}
-      </Section>
     </div>
   );
 }

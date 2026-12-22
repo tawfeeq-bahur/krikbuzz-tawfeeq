@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useState } from 'react';
 import { CheckCircle2, AlertTriangle, XCircle, Info, ChevronLeft } from 'lucide-react';
 import { Link } from '../router.jsx';
 import { initials } from '../lib/format.js';
+import { teamArt } from '../lib/flags.js';
 
 export function Logo({ size = 28 }) {
   return (
@@ -56,10 +57,11 @@ export function StatusPill({ state }) {
 
 export function TeamLogo({ team, size = 32 }) {
   const label = (team?.short || team?.name || '?').slice(0, size < 30 ? 2 : 3);
+  const art = teamArt(team, size);
   return (
-    <span className="logo" style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.32)) }} aria-hidden="true">
-      {team?.img
-        ? <img src={team.img} alt="" width={size} height={size} loading="lazy" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.replaceWith(document.createTextNode(label)); }} />
+    <span className={`logo ${art ? `logo--${art.kind}` : ''}`} style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.32)) }} aria-hidden="true">
+      {art
+        ? <img src={art.src} alt="" width={size} height={size} loading="lazy" referrerPolicy="no-referrer" onError={(e) => { const p = e.currentTarget.parentElement; p.className = 'logo'; e.currentTarget.replaceWith(document.createTextNode(label)); }} />
         : label}
     </span>
   );

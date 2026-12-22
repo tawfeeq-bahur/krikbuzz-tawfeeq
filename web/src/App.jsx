@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Home as HomeIcon, BarChart3, Trophy, MessageCircle, CalendarDays, Bell, LogOut, Settings as Gear, User, Repeat, ShieldCheck, Medal, CloudOff } from 'lucide-react';
+import { Home as HomeIcon, BarChart3, Trophy, MessageCircle, CalendarDays, Bell, LogOut, Settings as Gear, User, Repeat, ShieldCheck, Medal, CloudOff, Sparkles, LineChart, Users, Globe2, PlayCircle } from 'lucide-react';
 import { useMatch } from './hooks/useMatch.js';
 import { useAuth } from './hooks/useAuth.jsx';
 import { usePrefs } from './hooks/usePrefs.jsx';
@@ -12,7 +12,9 @@ import { realView, demoView } from './lib/match.js';
 import { initials } from './lib/format.js';
 import AuthDialog from './components/AuthDialog.jsx';
 import { Logo, useToast } from './components/ui.jsx';
-import { AskFab } from './components/AskKrik.jsx';
+import { AskFab, openAsk } from './components/AskKrik.jsx';
+import LiveRail from './components/LiveRail.jsx';
+import Stats from './pages/Stats.jsx';
 import Welcome from './pages/Welcome.jsx';
 import Home from './pages/Home.jsx';
 import Matches from './pages/Matches.jsx';
@@ -36,8 +38,15 @@ const TABS = [
   { to: '/predict', label: 'Predict', icon: Trophy },
   { to: '/chat', label: 'Chat', icon: MessageCircle },
 ];
-const TOPNAV = [...TABS, { to: '/leaderboard', label: 'Leaderboard' }];
-const TITLES = { '': 'Home', matches: 'Matches', scorecard: 'Scorecard', predict: 'Predict', chat: 'Fan chat', ask: 'Ask Krik', leaderboard: 'Leaderboard', profile: 'Profile', notifications: 'Notifications', settings: 'Settings', admin: 'Admin', welcome: 'Welcome' };
+const SIDE_MAIN = [...TABS];
+const SIDE_ME = [
+  { to: '/stats', label: 'Statistics', icon: LineChart },
+  { to: '/leaderboard', label: 'Leaderboard', icon: Medal },
+  { to: '/profile', label: 'Profile', icon: User },
+  { to: '/notifications', label: 'Notifications', icon: Bell },
+  { to: '/settings', label: 'Settings', icon: Gear },
+];
+const TITLES = { '': 'Home', matches: 'Matches', scorecard: 'Scorecard', predict: 'Predict', chat: 'Fan chat', ask: 'Ask Krik', leaderboard: 'Leaderboard', stats: 'Statistics', profile: 'Profile', notifications: 'Notifications', settings: 'Settings', admin: 'Admin', welcome: 'Welcome' };
 const STATE_ORDER = { live: 0, upcoming: 1, result: 2 };
 
 /** Which tab is current. A match opened from the list (/matches/:id) is a scorecard. */
@@ -189,6 +198,7 @@ export default function App() {
     if (p[0] === 'ask' && p.length === 1) page = <AskPage {...ctx} />;
     else if (p[0] === 'leaderboard' && p.length === 1) page = <Leaderboard overTick={overTick} mode={mode} query={route.query} />;
     else if (p[0] === 'profile' && p.length === 1) page = <Profile mode={mode} />;
+    else if (p[0] === 'stats' && p.length === 1) page = <Stats mode={mode} />;
     else if (p[0] === 'notifications' && p.length === 1) page = <Notifications mode={mode} />;
     else if (p[0] === 'settings' && p.length === 1) page = <Settings mode={mode} onSwitchMode={() => navigate('/welcome')} />;
     else if (p[0] === 'admin' && p.length === 1) page = <Admin m={m} real={real} />;
@@ -208,10 +218,9 @@ export default function App() {
         <div className="wrap top__in">
           <Link className="brand" to="/" aria-label="Krikbuzz home"><Logo size={28} /><span className="brand__word">Krikbuzz</span></Link>
           <Link to="/welcome" className={`mode mode--${mode}`} aria-label={mode === 'demo' ? 'Demo simulator. Switch data' : 'Live data. Switch data'}>{mode === 'demo' ? 'DEMO' : 'LIVE'}</Link>
-          <nav className="tnav" aria-label="Main">
-            {TOPNAV.map((n) => <Link key={n.to} to={n.to} aria-current={tab === n.to ? 'page' : undefined}>{n.label}</Link>)}
-          </nav>
           <div className="top__end">
+            {mode === 'demo' && m.conn === 'live' && <span className="top__stat"><span className="dot" />Live{m.viewers ? <><Users size={15} aria-hidden="true" /><span className="num">{m.viewers.toLocaleString()}</span> watching</> : null}</span>}
+            {mode === 'live' && liveCount !== null && <span className="top__stat"><span className="dot" />{liveCount} live now</span>}
             <Link to="/notifications" className="iconbtn" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
               <Bell size={20} aria-hidden="true" />
               {unread > 0 && <span className="count num">{unread > 9 ? '9+' : unread}</span>}
@@ -239,20 +248,41 @@ export default function App() {
         </div>
       </header>
 
-      <main id="main" className="wrap main">
-        <div className="page" style={{ gap: 'var(--s-4)' }}>
-          {mode === 'demo' && m.conn === 'offline' && <div className="banner" role="alert"><CloudOff size={16} aria-hidden="true" />You're offline. Scores will catch up when you reconnect.</div>}
-          {mode === 'live' && real.error && !real.data && <div className="banner banner--err" role="alert">Matches couldn't load: {real.error}<button type="button" className="tbtn" onClick={() => real.refresh()}>Try again</button></div>}
-          {page}
-        </div>
-      </main>
+      <div className="shell">
+        <nav className="side" aria-label="Main">
+          <ul>
+            {SIDE_MAIN.map((n) => (
+              <li key={n.to}><Link to={n.to} className="side__a" aria-current={tab === n.to ? 'page' : undefined}><n.icon size={20} aria-hidden="true" />{n.label}</Link></li>
+            ))}
+            <li><button type="button" className="side__a" onClick={openAsk}><Sparkles size={20} aria-hidden="true" />Ask Krik</button></li>
+          </ul>
+          <div className="side__sep" />
+          <ul>
+            {SIDE_ME.map((n) => (
+              <li key={n.to}><Link to={n.to} className="side__a" aria-current={tab === n.to ? 'page' : undefined}><n.icon size={20} aria-hidden="true" />{n.label}{n.to === '/notifications' && unread > 0 && <span className="side__count num">{unread > 9 ? '9+' : unread}</span>}</Link></li>
+            ))}
+            {user?.role === 'admin' && <li><Link to="/admin" className="side__a" aria-current={tab === '/admin' ? 'page' : undefined}><ShieldCheck size={20} aria-hidden="true" />Admin</Link></li>}
+          </ul>
+          <Link to="/welcome" className="side__mode">
+            {mode === 'demo' ? <PlayCircle size={22} aria-hidden="true" /> : <Globe2 size={22} aria-hidden="true" />}
+            <span><b>{mode === 'demo' ? 'Demo simulator' : 'Live data'}</b><small>{mode === 'demo' ? 'Switch to real matches' : 'Switch to the simulator'}</small></span>
+          </Link>
+        </nav>
 
-      <footer className="foot">
-        <div className="wrap">
-          <span>{mode === 'demo' ? 'Demo simulator with fictional teams.' : 'Scores from CricketData.org.'} AI answers only from match data.</span>
-          <span>Krikbuzz Live</span>
-        </div>
-      </footer>
+        <main id="main" className="main">
+          <div className="page" style={{ gap: 'var(--s-4)' }}>
+            {mode === 'demo' && m.conn === 'offline' && <div className="banner" role="alert"><CloudOff size={16} aria-hidden="true" />You're offline. Scores will catch up when you reconnect.</div>}
+            {mode === 'live' && real.error && !real.data && <div className="banner banner--err" role="alert">Matches couldn't load: {real.error}<button type="button" className="tbtn" onClick={() => real.refresh()}>Try again</button></div>}
+            {page}
+          </div>
+          <footer className="foot">
+            <span>{mode === 'demo' ? 'Demo simulator with fictional teams.' : 'Scores from CricketData.org. Flags from flagcdn.com.'} AI answers only from match data.</span>
+            <span>Krikbuzz Live</span>
+          </footer>
+        </main>
+
+        <LiveRail mode={mode} v={v} m={m} views={views} openMatch={openMatch} />
+      </div>
 
       {fab && <AskFab v={v} page={p[0] || 'home'} mode={mode} />}
       <nav className="tabs" aria-label="Sections">

@@ -46,8 +46,9 @@ export default function Settings({ mode, onSwitchMode }) {
   }
 
   return (
-    <div className="page page--narrow">
-      <PageHeader title="Settings" />
+    <div className="page">
+      <PageHeader title="Settings" sub="Alerts, data and your account" />
+      <div className="sgrid">
 
       <Section title="Data">
         <div className="group">
@@ -115,6 +116,7 @@ export default function Settings({ mode, onSwitchMode }) {
           <p className="muted">The demo match uses fictional teams and is simulated ball by ball, so there is always a match on. Ask Krik only states numbers that are in the match data and declines everything else.</p>
         </div>
       </Section>
+      </div>
     </div>
   );
 }

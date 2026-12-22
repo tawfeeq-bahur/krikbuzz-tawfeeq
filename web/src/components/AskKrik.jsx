@@ -34,7 +34,7 @@ function promptsFor(v, page) {
   return list.slice(0, 5);
 }
 
-export function AskPanel({ v, page, autoFocus = false }) {
+export function AskPanel({ v, page, autoFocus = false, seed = null }) {
   const [q, setQ] = useState('');
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -46,6 +46,7 @@ export function AskPanel({ v, page, autoFocus = false }) {
   useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [items.length, busy]);
   useEffect(() => { if (autoFocus) { const t = setTimeout(() => inputRef.current?.focus(), 280); return () => clearTimeout(t); } return undefined; }, [autoFocus]);
   useEffect(() => () => { recRef.current?.abort(); window.speechSynthesis?.cancel(); }, []);
+  useEffect(() => { if (seed?.q) ask(seed.q); }, [seed?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function ask(text, local) {
     const question = text.trim();
@@ -137,7 +138,8 @@ export function AskPanel({ v, page, autoFocus = false }) {
   );
 }
 
-export const openAsk = () => window.dispatchEvent(new Event('kb:ask'));
+export const railVisible = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1200px)').matches;
+export const openAsk = () => window.dispatchEvent(new Event(railVisible() ? 'kb:rail-ask' : 'kb:ask'));
 
 /** Floating button + sheet (right panel on desktop). Knows which page it was opened from. */
 export function AskFab({ v, page, mode }) {

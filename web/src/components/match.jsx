@@ -129,7 +129,35 @@ export function Crease({ v }) {
  * The score card. `detail` adds rates, estimate, over track and crease.
  * Everything sits on one surface, separated by hairlines, never nested cards.
  */
-export function ScoreCard({ v, fresh, detail = true, to, children, extra }) {
+function FaceOff({ v }) {
+  const side = (t, i) => {
+    const sc = t.innings.length > 1 ? t.innings.map(scoreOf).join(' & ') : t.score ? scoreOf(t.score) : null;
+    const ov = t.innings.length <= 1 && t.score?.overs !== null && t.score?.overs !== undefined ? t.score.overs : null;
+    return { sc, ov, bat: v.state === 'live' && v.batIdx === i };
+  };
+  const a = side(v.teams[0], 0); const b = side(v.teams[1], 1);
+  const Team = ({ t, s }) => (
+    <div className={`fo__team ${s.bat ? 'is-bat' : ''}`}>
+      <TeamLogo team={t} size={76} />
+      <b>{t.short || t.name}</b>
+      <small>{t.name}</small>
+    </div>
+  );
+  const Score = ({ s }) => (s.sc
+    ? <span className={`fo__s ${v.state === 'live' && !s.bat ? 'is-dim' : ''}`}><b>{s.sc}</b>{s.ov !== null && <small>({s.ov} ov)</small>}</span>
+    : <span className="fo__s is-dim"><b>-</b><small>{v.state === 'upcoming' ? '' : 'Yet to bat'}</small></span>);
+  return (
+    <div className="fo">
+      <Team t={v.teams[0]} s={a} />
+      <div className="fo__mid">
+        {v.state === 'upcoming' && !a.sc && !b.sc ? <span className="fo__v">v</span> : <><Score s={a} /><i className="fo__rule" aria-hidden="true" /><Score s={b} /></>}
+      </div>
+      <Team t={v.teams[1]} s={b} />
+    </div>
+  );
+}
+
+export function ScoreCard({ v, fresh, detail = true, to, children, extra, variant }) {
   if (!v) return null;
   const status = v.state === 'live'
     ? (v.target && v.line ? v.line : v.batIdx >= 0 ? `${v.teams[v.batIdx].name} batting` : 'In progress')
@@ -142,15 +170,17 @@ export function ScoreCard({ v, fresh, detail = true, to, children, extra }) {
     <>
       <div className="score__top">
         <StatusPill state={v.state} />
-        {v.format && <span className="score__fmt">{v.format}</span>}
+        {v.format && <span className="score__fmt">{v.format}{variant === 'hero' && v.series ? `, ${v.series}` : ''}</span>}
         {v.kind === 'demo' && <span className="pill pill--sim">Simulated</span>}
         <ConnChip fresh={fresh} />
       </div>
-      <div className="score__rows">
-        <TeamLine t={v.teams[0]} v={v} i={0} />
-        <TeamLine t={v.teams[1]} v={v} i={1} />
-      </div>
-      <div>
+      {variant === 'hero' ? <FaceOff v={v} /> : (
+        <div className="score__rows">
+          <TeamLine t={v.teams[0]} v={v} i={0} />
+          <TeamLine t={v.teams[1]} v={v} i={1} />
+        </div>
+      )}
+      <div style={variant === 'hero' ? { display: 'flex', flexDirection: 'column', alignItems: 'center' } : undefined}>
         <p className={`score__status ${v.state === 'result' ? 'is-done' : ''}`}>{status}</p>
         {(v.venue || v.series) && <p className="score__venue">{v.venue || v.series}</p>}
       </div>
@@ -161,7 +191,8 @@ export function ScoreCard({ v, fresh, detail = true, to, children, extra }) {
       {children}
     </>
   );
-  return to ? <Link to={to} className="score" aria-label={`Open scorecard: ${v.teams[0].name} v ${v.teams[1].name}`}>{body}</Link> : <section className="score" aria-label="Score">{body}</section>;
+  const cls = `score ${variant === 'hero' ? 'score--hero' : ''}`;
+  return to ? <Link to={to} className={cls} aria-label={`Open scorecard: ${v.teams[0].name} v ${v.teams[1].name}`}>{body}</Link> : <section className={cls} aria-label="Score">{body}</section>;
 }
 
 /** One match inside a grouped list. */

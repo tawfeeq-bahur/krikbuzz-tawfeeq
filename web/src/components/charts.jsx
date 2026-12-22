@@ -265,3 +265,72 @@ export function BowlingFigures({ inn, limit = 5 }) {
     </VizCard>
   );
 }
+
+/* ---------------- Points trend: running total over your recent scored calls ---------------- */
+export function PointsTrend({ history }) {
+  const [ref, W] = useWidth();
+  const [hover, setHover] = useState(null);
+  const calls = [...history].reverse().filter((h) => h.status === 'scored');
+  if (calls.length < 2) return null;
+  let sum = 0;
+  const pts = calls.map((h, i) => { sum += h.points || 0; return { i, y: sum, h }; });
+  const H = 220; const pad = { l: 36, r: 16, t: 16, b: 26 };
+  const iw = Math.max(0, W - pad.l - pad.r); const ih = H - pad.t - pad.b;
+  const max = niceMax(Math.max(10, sum), 10);
+  const X = (i) => pad.l + (i / (pts.length - 1)) * iw; const Y = (v) => pad.t + ih - (v / max) * ih;
+  const d = pts.map((p, k) => `${k ? 'L' : 'M'}${X(p.i).toFixed(1)},${Y(p.y).toFixed(1)}`).join('');
+  const area = `${d}L${X(pts.length - 1)},${Y(0)}L${X(0)},${Y(0)}Z`;
+  const hp = hover !== null ? pts[hover] : null;
+  return (
+    <VizCard title="Points over your recent calls" sub={`Running total across your last ${pts.length} scored predictions`}
+      table={<table className="sr-only"><caption>Running points</caption><tbody>{pts.map((p) => <tr key={p.i}><td>Call {p.i + 1}</td><td>{p.y}</td></tr>)}</tbody></table>}>
+      <div className="viz__plot" ref={ref} style={{ minHeight: H }}
+        onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHover(Math.max(0, Math.min(pts.length - 1, Math.round(((e.clientX - r.left - pad.l) / iw) * (pts.length - 1))))); }}
+        onPointerLeave={() => setHover(null)}>
+        {W > 0 && (
+          <svg width={W} height={H} aria-hidden="true">
+            <defs><linearGradient id="pt-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={SERIES[0]} stopOpacity=".28" /><stop offset="1" stopColor={SERIES[0]} stopOpacity="0" /></linearGradient></defs>
+            {[0, max / 2, max].map((t) => <g key={t}><line x1={pad.l} x2={W - pad.r} y1={Y(t)} y2={Y(t)} stroke={t ? GRID : 'rgba(232,196,119,.22)'} /><text x={pad.l - 8} y={Y(t) + 4} textAnchor="end" className="viz__axis">{t}</text></g>)}
+            <path d={area} fill="url(#pt-fill)" />
+            <path d={d} fill="none" stroke={SERIES[0]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+            {hp && <><line x1={X(hp.i)} x2={X(hp.i)} y1={pad.t} y2={pad.t + ih} stroke="rgba(246,243,238,.35)" /><circle cx={X(hp.i)} cy={Y(hp.y)} r={5} fill={SERIES[0]} stroke={SURFACE} strokeWidth={2} /></>}
+            <text x={pad.l} y={H - 6} className="viz__axis">Oldest</text>
+            <text x={W - pad.r} y={H - 6} textAnchor="end" className="viz__axis">Latest</text>
+          </svg>
+        )}
+        {hp && <Tip tip={{ x: Math.min(W - 160, Math.max(0, X(hp.i) - 75)), y: 0, title: `Over ${hp.h.over + 1}, match ${hp.h.cycle}`, rows: [{ label: `You said ${hp.h.bucket}`, value: `+${hp.h.points}` }, { label: 'Running total', value: hp.y }] }} />}
+      </div>
+    </VizCard>
+  );
+}
+
+/* ---------------- Ring: how scored calls split ---------------- */
+export function CallsRing({ exact, near, missed }) {
+  const total = exact + near + missed;
+  const [hover, setHover] = useState(null);
+  if (!total) return null;
+  const parts = [{ id: 'Exact', v: exact, color: SERIES[0] }, { id: 'One range off', v: near, color: SERIES[1] }, { id: 'Missed', v: missed, color: WICKET }].filter((p) => p.v > 0);
+  const R = 70; const C = 2 * Math.PI * R; const gap = parts.length > 1 ? 4 : 0;
+  let off = 0;
+  const pct = Math.round((exact / total) * 100);
+  return (
+    <VizCard title="How your calls landed" sub={`${total} scored predictions`}>
+      <div className="ring">
+        <svg width="180" height="180" viewBox="0 0 180 180" aria-hidden="true">
+          <circle cx="90" cy="90" r={R} fill="none" stroke="rgba(232,196,119,.08)" strokeWidth="16" />
+          {parts.map((p) => {
+            const len = (p.v / total) * C;
+            const el = <circle key={p.id} cx="90" cy="90" r={R} fill="none" stroke={p.color} strokeWidth={hover === p.id ? 20 : 16} strokeDasharray={`${Math.max(0, len - gap)} ${C}`} strokeDashoffset={-off} transform="rotate(-90 90 90)" onPointerEnter={() => setHover(p.id)} onPointerLeave={() => setHover(null)} style={{ transition: 'stroke-width .12s' }} />;
+            off += len;
+            return el;
+          })}
+          <text x="90" y="88" textAnchor="middle" className="ring__big">{hover ? parts.find((p) => p.id === hover).v : `${pct}%`}</text>
+          <text x="90" y="110" textAnchor="middle" className="viz__axis">{hover || 'exact'}</text>
+        </svg>
+        <ul className="ring__legend">
+          {parts.map((p) => <li key={p.id}><i style={{ background: p.color }} aria-hidden="true" /><span>{p.id}</span><b className="num">{p.v}</b><small className="num">{Math.round((p.v / total) * 100)}%</small></li>)}
+        </ul>
+      </div>
+    </VizCard>
+  );
+}

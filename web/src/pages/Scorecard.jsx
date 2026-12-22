@@ -32,11 +32,18 @@ function insights(innings, v) {
   return out;
 }
 
+function useWide(q = '(min-width: 1200px)') {
+  const [m, setM] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => { const mq = window.matchMedia(q); const on = () => setM(mq.matches); mq.addEventListener('change', on); return () => mq.removeEventListener('change', on); }, [q]);
+  return m;
+}
+
 export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
   const { isFollowing, toggleFollow } = usePrefs();
   const innings = useMemo(() => (mode === 'demo' ? demoInnings(v?.card, teamName) : realInnings(detail?.data?.scorecard, v?.teams || [])), [mode, v?.card, v?.teams, detail?.data, teamName]);
   const [inn, setInn] = useState(null);
   const [view, setView] = useState(() => (new URLSearchParams(location.search).get('tab') === 'commentary' ? 'commentary' : 'card'));
+  const wide = useWide();
   const active = innings.find((i) => i.key === inn) || innings[innings.length - 1];
   useEffect(() => { setInn(null); }, [v?.id, innings.length]);
   const pickView = (x) => { setView(x); navigate(x === 'commentary' ? '/scorecard?tab=commentary' : location.pathname, { replace: true }); };
@@ -128,8 +135,8 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
               </div>
             )}
           </ScoreCard>
-          {mode === 'demo' && <Segmented label="Scorecard view" value={view} onChange={pickView} options={[{ id: 'card', label: 'Scorecard' }, { id: 'commentary', label: 'Commentary' }]} />}
-          {mode === 'demo' && view === 'commentary'
+          {mode === 'demo' && !wide && <Segmented label="Scorecard view" value={view} onChange={pickView} options={[{ id: 'card', label: 'Scorecard' }, { id: 'commentary', label: 'Commentary' }]} />}
+          {mode === 'demo' && view === 'commentary' && !wide
             ? <Commentary balls={m.balls} summaries={m.summaries} teams={Object.fromEntries((m.match?.teams || []).map((t) => [t.code, t]))} />
             : tables}
         </div>

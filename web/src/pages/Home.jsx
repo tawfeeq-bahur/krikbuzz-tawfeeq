@@ -64,10 +64,11 @@ export default function Home({ mode, v, views, m, real, detail, fresh, openMatch
   const scoreTo = mode === 'demo' ? '/scorecard' : v ? `/scorecard/${encodeURIComponent(v.id)}` : '/matches';
 
   const main = v ? (
-    <ScoreCard v={v} fresh={fresh}>
+    <ScoreCard v={v} fresh={fresh} variant="hero">
       <div className="score__actions">
-        <Link to={scoreTo} className="btn btn--secondary btn--sm">Full scorecard</Link>
-        {mode === 'demo' && <Link to="/scorecard?tab=commentary" className="btn btn--secondary btn--sm"><Radio size={14} aria-hidden="true" />Commentary</Link>}
+        <Link to={scoreTo} className="btn btn--primary btn--sm">Full scorecard</Link>
+        <Link to="/predict" className="btn btn--secondary btn--sm">{mode === 'demo' ? 'Predict the next over' : 'Pick the winner'}</Link>
+        {mode === 'demo' && <Link to="/scorecard?tab=commentary" className="btn btn--secondary btn--sm hide-wide"><Radio size={14} aria-hidden="true" />Commentary</Link>}
       </div>
     </ScoreCard>
   ) : (
@@ -80,11 +81,6 @@ export default function Home({ mode, v, views, m, real, detail, fresh, openMatch
 
   const side = mode === 'live' ? (
     <>
-      {others.length > 0 && (
-        <Section title="Also live" action={<TextLink to="/matches?f=live">See all</TextLink>}>
-          <div className="group">{others.map((x) => <MatchRow key={x.id} v={x} onOpen={() => openMatch(x.id)} />)}</div>
-        </Section>
-      )}
       <Upcoming views={views} openMatch={openMatch} configured={real.data?.configured} />
       <Section title="Winner picks">
         <div className="group">
@@ -138,7 +134,13 @@ export default function Home({ mode, v, views, m, real, detail, fresh, openMatch
         <Link to="/matches" className="roundbtn" aria-label="Find a match"><Search size={18} aria-hidden="true" /></Link>
       </div>
       <div className="cols">
-        <div>{main}{charts}</div>
+        <div>{main}{mode === 'live' ? <>
+      {others.length > 0 && (
+        <Section title="Live matches" action={<TextLink to="/matches?f=live">See all</TextLink>}>
+          <div className="group mgrid mgrid--3">{others.map((x) => <MatchRow key={x.id} v={x} onOpen={() => openMatch(x.id)} />)}</div>
+        </Section>
+      )}
+      </> : null}{charts}</div>
         <div className="rail">{side}</div>
       </div>
     </div>

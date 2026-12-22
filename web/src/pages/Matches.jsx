@@ -3,7 +3,7 @@ import { Search, RotateCw, Globe2, ChevronRight, KeyRound, X } from 'lucide-reac
 import { navigate } from '../router.jsx';
 import { usePrefs } from '../hooks/usePrefs.jsx';
 import { PageHeader, Section, Empty } from '../components/ui.jsx';
-import { MatchRow } from '../components/match.jsx';
+import { MatchRow, ScoreCard } from '../components/match.jsx';
 import { ago } from '../lib/format.js';
 
 const FILTERS = [
@@ -14,7 +14,7 @@ const FILTERS = [
   { id: 'following', label: 'Following' },
 ];
 
-export default function Matches({ mode, views, demo, real, query, openMatch, onSwitchMode }) {
+export default function Matches({ mode, views, demo, real, query, openMatch, onSwitchMode, fresh }) {
   const [q, setQ] = useState('');
   const { isFollowing } = usePrefs();
   const f = FILTERS.some((x) => x.id === query.get('f')) ? query.get('f') : 'all';
@@ -50,9 +50,10 @@ export default function Matches({ mode, views, demo, real, query, openMatch, onS
     );
   }
 
+  const featured = (f === 'all' || f === 'live') && !q ? shown.find((x) => x.state === 'live') : null;
   const groups = f === 'all'
-    ? [['Live now', shown.filter((x) => x.state === 'live')], ['Upcoming', shown.filter((x) => x.state === 'upcoming')], ['Results', shown.filter((x) => x.state === 'result')]]
-    : [[null, shown]];
+    ? [['Live now', shown.filter((x) => x.state === 'live' && x !== featured)], ['Upcoming', shown.filter((x) => x.state === 'upcoming')], ['Results', shown.filter((x) => x.state === 'result')]]
+    : [[null, shown.filter((x) => x !== featured)]];
   const updated = real.data?.fetchedAt ? `Updated ${ago(real.data.fetchedAt)}` : '';
 
   return (
@@ -78,6 +79,14 @@ export default function Matches({ mode, views, demo, real, query, openMatch, onS
 
       {real.data?.configured && (
         <>
+          {featured && (
+            <ScoreCard v={featured} variant="hero" detail={false}>
+              <div className="score__actions">
+                <button type="button" className="btn btn--primary btn--sm" onClick={() => openMatch(featured.id)}>View scorecard</button>
+                <button type="button" className="btn btn--secondary btn--sm" onClick={() => openMatch(featured.id, '/predict')}>Pick the winner</button>
+              </div>
+            </ScoreCard>
+          )}
           {groups.filter(([, list]) => list.length).map(([title, list]) => (
             <Section key={title || 'all'} title={title}>
               <div className="group mgrid">{list.map((x) => <MatchRow key={x.id} v={x} onOpen={() => openMatch(x.id)} />)}</div>
