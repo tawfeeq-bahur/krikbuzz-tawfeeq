@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { Star, BarChart3, RotateCw } from 'lucide-react';
 import { usePrefs } from '../hooks/usePrefs.jsx';
 import { navigate } from '../router.jsx';
-import { PageHeader, Section, Segmented, Empty } from '../components/ui.jsx';
+import { PageHeader, Section, Segmented, Empty, StatusPill } from '../components/ui.jsx';
 import { ScoreCard, SourceChips } from '../components/match.jsx';
 import Commentary from '../components/Commentary.jsx';
 import { winEstimate, projectedTotal } from '../lib/match.js';
 import { ago, fmtDate } from '../lib/format.js';
 import { demoInnings, realInnings } from '../lib/innings.js';
-import { Manhattan, Worm, RunSources, TopScorers, BowlingFigures } from '../components/charts.jsx';
+import { Manhattan, Worm, RunSources, TopScorers, BowlingFigures, Partnerships, Dismissals, SERIES } from '../components/charts.jsx';
+import { teamColors, inningsColor } from '../lib/teamColor.js';
 
 const num = (x) => (x === null || x === undefined ? '-' : x);
 const ORD = ['1st', '2nd', '3rd', '4th'];
@@ -32,26 +33,41 @@ function insights(innings, v) {
   return out;
 }
 
-function useWide(q = '(min-width: 1200px)') {
-  const [m, setM] = useState(() => window.matchMedia(q).matches);
-  useEffect(() => { const mq = window.matchMedia(q); const on = () => setM(mq.matches); mq.addEventListener('change', on); return () => mq.removeEventListener('change', on); }, [q]);
-  return m;
+const TABS = [{ id: 'summary', label: 'Summary' }, { id: 'card', label: 'Scorecard' }, { id: 'commentary', label: 'Commentary' }, { id: 'charts', label: 'Charts' }];
+
+/** Underlined tabs. Arrow keys move between them. */
+function Tabs({ tabs, value, onChange }) {
+  const onKey = (e) => {
+    const i = tabs.findIndex((t) => t.id === value);
+    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const n = tabs[(i + d + tabs.length) % tabs.length];
+    onChange(n.id);
+    requestAnimationFrame(() => document.getElementById(`tab-${n.id}`)?.focus());
+  };
+  return (
+    <div className="utabs" role="tablist" aria-label="Match centre" onKeyDown={onKey}>
+      {tabs.map((t) => <button key={t.id} id={`tab-${t.id}`} type="button" role="tab" aria-selected={value === t.id} aria-controls="mc-panel" tabIndex={value === t.id ? 0 : -1} className="utabs__t" onClick={() => onChange(t.id)}>{t.label}</button>)}
+    </div>
+  );
 }
 
 export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
   const { isFollowing, toggleFollow } = usePrefs();
   const innings = useMemo(() => (mode === 'demo' ? demoInnings(v?.card, teamName) : realInnings(detail?.data?.scorecard, v?.teams || [])), [mode, v?.card, v?.teams, detail?.data, teamName]);
   const [inn, setInn] = useState(null);
-  const [view, setView] = useState(() => (new URLSearchParams(location.search).get('tab') === 'commentary' ? 'commentary' : 'card'));
-  const wide = useWide();
+  const [view, setView] = useState(() => { const t = new URLSearchParams(location.search).get('tab'); return TABS.some((x) => x.id === t) ? t : 'summary'; });
   const active = innings.find((i) => i.key === inn) || innings[innings.length - 1];
   useEffect(() => { setInn(null); }, [v?.id, innings.length]);
-  const pickView = (x) => { setView(x); navigate(x === 'commentary' ? '/scorecard?tab=commentary' : location.pathname, { replace: true }); };
+  const pickView = (x) => { setView(x); navigate(x === 'summary' ? location.pathname : `${location.pathname}?tab=${x}`, { replace: true }); };
+  const cols = v ? teamColors(v.teams) : [SERIES[0], SERIES[1]];
+  const innCols = innings.map((x, i) => inningsColor(x, v?.teams || [], cols, SERIES[i % 2]));
 
   if (!v) {
     return (
       <div className="page">
-        <PageHeader title="Scorecard" back />
+        <PageHeader title="Match centre" back />
         <div className="group"><Empty icon={BarChart3} title={detail?.error || 'Choose a match first'} action={<button type="button" className="btn btn--primary" onClick={() => navigate('/matches')}>Browse matches</button>}>Open any match to see its full scorecard.</Empty></div>
       </div>
     );
@@ -60,9 +76,8 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
   const reason = detail?.data?.reason;
   const toss = detail?.data?.scorecard?.toss;
   const top = active ? [...active.batting].filter((b) => b.runs !== null && b.runs !== undefined).sort((a, b) => b.runs - a.runs)[0] : null;
-  const extra = (v.target || toss || (v.startsAt && v.state !== 'live')) ? (
+  const extra = (toss || (v.startsAt && v.state !== 'live')) ? (
     <p className="score__extra">
-      {v.target ? <span>Target <b className="num">{v.target}</b></span> : null}
       {toss ? <span>{toss.winner} chose to {toss.choice}</span> : null}
       {v.startsAt && v.state !== 'live' ? <span>{fmtDate(v.startsAt)}</span> : null}
     </p>
@@ -119,57 +134,74 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
     </>
   );
 
+  const tabs = TABS.filter((t) => t.id !== 'commentary' || mode === 'demo');
+  const maxOvers = v.limitBalls ? v.limitBalls / 6 : null;
+  const summary = (
+    <div className="cols">
+      <div className="cols__a">
+        <section className="panel">
+          <header className="panel__head"><div><h2>State of play</h2><p>{v.status || v.line || ''}</p></div><StatusPill state={v.state} /></header>
+          {v.line && v.state === 'live' && <p className="lead">{v.line}</p>}
+          {ins.length ? (
+            <dl className="facts">
+              {ins.map((x) => <div key={x.k}><dt>{x.k}</dt><dd>{x.v}</dd><small>{x.s}</small></div>)}
+            </dl>
+          ) : <Empty small title="Insights appear once the scorecard has numbers" />}
+          <p className="hint">Worked out from the scorecard. The win estimate is a run-rate model, not AI.</p>
+        </section>
+      </div>
+      <div className="cols__b">
+        {active && (active.partnership || active.fow.length > 0 || active.overRuns.length > 0) ? (
+          <section className="panel">
+            <header className="panel__head"><div><h2>Innings progress</h2><p>{active.team}</p></div></header>
+            <div className="stack">
+              {active.partnership && <div><p className="subhead">Current partnership</p><p className="num"><b>{active.partnership.runs}</b> runs from {active.partnership.balls} balls</p></div>}
+              {active.fow.length > 0 && <div><p className="subhead">Fall of wickets</p><p className="fow">{active.fow.map((w) => <span key={w.wicket} className="num"><b>{w.runs}/{w.wicket}</b> {w.batter} ({w.overs})</span>)}</p></div>}
+              {active.overRuns.length > 0 && <div><p className="subhead">Runs per over</p><div className="obo">{active.overRuns.map((r, i) => <span key={i} className={i === active.overRuns.length - 1 && active.current ? 'is-now' : ''}><small>Ov {i + 1}</small><b className="num">{r}</b></span>)}</div></div>}
+            </div>
+          </section>
+        ) : null}
+        {v.kind === 'real' && (
+          <section className="panel">
+            <header className="panel__head"><div><h2>Follow</h2><p>Get alerts for these teams</p></div></header>
+            <div className="btnrow">
+              {v.teams.map((t) => (
+                <button key={t.name} type="button" className="btn btn--secondary btn--sm" onClick={() => toggleFollow(t.name)} aria-pressed={isFollowing(t.name)}>
+                  <Star size={14} aria-hidden="true" fill={isFollowing(t.name) ? 'currentColor' : 'none'} />{isFollowing(t.name) ? `Following ${t.short}` : `Follow ${t.short}`}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+  const charts = innings.length ? (
+    <div className="vizgrid vizgrid--2">
+      <Worm innings={innings} maxOvers={maxOvers} target={v.target} colors={innCols} />
+      <Manhattan innings={innings} maxOvers={maxOvers} colors={innCols} />
+      <TopScorers inn={active} />
+      <BowlingFigures inn={active} />
+      <RunSources innings={innings} />
+      <Dismissals innings={innings} />
+      {mode === 'demo' && <Partnerships inn={innings[innings.length - 1]} />}
+    </div>
+  ) : <div className="panel"><Empty icon={BarChart3} title={reason === 'quota' ? 'Charts paused until the daily data reset' : 'Charts appear with the scorecard'} /></div>;
+
   return (
     <div className="page">
-      <PageHeader back title="Scorecard" sub={`${v.teams[0].short} v ${v.teams[1].short}${v.format ? `, ${v.format}` : ''}${v.series ? `, ${v.series}` : ''}`} />
-      <div className="cols">
-        <div>
-          <ScoreCard v={v} fresh={fresh} detail={false} extra={extra}>
-            {v.kind === 'real' && (
-              <div className="score__actions">
-                {v.teams.map((t) => (
-                  <button key={t.name} type="button" className="btn btn--secondary btn--sm" onClick={() => toggleFollow(t.name)} aria-pressed={isFollowing(t.name)}>
-                    <Star size={14} aria-hidden="true" fill={isFollowing(t.name) ? 'currentColor' : 'none'} />{isFollowing(t.name) ? `Following ${t.short}` : `Follow ${t.short}`}
-                  </button>
-                ))}
-              </div>
-            )}
-          </ScoreCard>
-          {mode === 'demo' && !wide && <Segmented label="Scorecard view" value={view} onChange={pickView} options={[{ id: 'card', label: 'Scorecard' }, { id: 'commentary', label: 'Commentary' }]} />}
-          {mode === 'demo' && view === 'commentary' && !wide
-            ? <Commentary balls={m.balls} summaries={m.summaries} teams={Object.fromEntries((m.match?.teams || []).map((t) => [t.code, t]))} />
-            : tables}
-        </div>
-        <div className="rail">
-          <Section title="Match insights" note="Worked out from the scorecard. The win estimate is a run-rate model, not AI.">
-            {ins.length ? (
-              <div className="group">
-                {ins.map((x) => (
-                  <div key={x.k} className="row" style={{ minHeight: 52 }}>
-                    <span className="row__main"><span className="row__meta">{x.k}</span><span className="row__title" style={{ fontWeight: 600 }}>{x.v}</span></span>
-                    <span className="row__end"><small className="muted">{x.s}</small></span>
-                  </div>
-                ))}
-              </div>
-            ) : <div className="group"><Empty small title="Insights appear once the scorecard has numbers" /></div>}
-          </Section>
-          {innings.length > 0 && (
-            <Section title="Charts">
-              <div className="vizgrid">
-                <Worm innings={innings} maxOvers={v.limitBalls ? v.limitBalls / 6 : null} target={v.target} />
-                <Manhattan innings={innings} maxOvers={v.limitBalls ? v.limitBalls / 6 : null} />
-                <TopScorers inn={active} />
-                <BowlingFigures inn={active} />
-                <RunSources innings={innings} />
-              </div>
-            </Section>
-          )}
-          {v.kind === 'real' && detail?.data && (
-            <p className="note"><button type="button" onClick={detail.reload}><RotateCw size={12} aria-hidden="true" /> Refresh</button> {detail.data.fetchedAt ? `Scorecard updated ${ago(detail.data.fetchedAt)}.` : ''} Source: CricketData.org.</p>
-          )}
-          {v.asOf && <SourceChips source="data" asOf={v.asOf} />}
-        </div>
+      <PageHeader back title="Match centre" sub={[v.league || v.series, v.matchNo ? `Match ${v.matchNo}` : null, v.format, v.venue].filter(Boolean).join(' · ')} />
+      <ScoreCard v={v} fresh={fresh} variant="hero" detail={false}>{extra}</ScoreCard>
+      <Tabs tabs={tabs} value={tabs.some((t) => t.id === view) ? view : 'summary'} onChange={pickView} />
+      <div id="mc-panel" role="tabpanel" aria-labelledby={`tab-${view}`} className="mc">
+        {view === 'card' ? tables
+          : view === 'commentary' && mode === 'demo' ? <Commentary balls={m.balls} summaries={m.summaries} teams={Object.fromEntries((m.match?.teams || []).map((t) => [t.code, t]))} />
+            : view === 'charts' ? charts : summary}
       </div>
+      {v.kind === 'real' && detail?.data && (
+        <p className="note"><button type="button" onClick={detail.reload}><RotateCw size={12} aria-hidden="true" /> Refresh</button> {detail.data.fetchedAt ? `Scorecard updated ${ago(detail.data.fetchedAt)}.` : ''} Source: CricketData.org.</p>
+      )}
+      {v.asOf && <SourceChips source="data" asOf={v.asOf} />}
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { useMode } from '../hooks/useMode.jsx';
 import { useEffect, useState } from 'react';
 import { Trophy, Target, Crosshair, Flame, Medal, Award, Star, User, Lock, X, Hash, CalendarDays, Settings as Gear } from 'lucide-react';
 import { api } from '../api.js';
-import { useAuth } from '../hooks/useAuth.jsx';
+import { useAuth, isGuestUser } from '../hooks/useAuth.jsx';
 import { usePrefs } from '../hooks/usePrefs.jsx';
 import { Link } from '../router.jsx';
 import { PageHeader, Section, Segmented, Avatar, Empty, TextLink, TeamLogo } from '../components/ui.jsx';
@@ -83,7 +83,7 @@ export default function Profile() {
         <Avatar name={user.name} size="xl" />
         <div className="phead__who">
           <h1>{user.name}</h1>
-          <p>{user.email}</p>
+          <p>{isGuestUser(user) ? 'Simulator guest' : user.email}</p>
           {(since || user.role === 'admin') && <p className="phead__meta"><CalendarDays size={14} aria-hidden="true" />{since ? `Fan since ${since}` : ''}{user.role === 'admin' ? `${since ? ', ' : ''}admin` : ''}</p>}
         </div>
         <Link to="/settings" className="btn btn--secondary btn--sm phead__act"><Gear size={16} aria-hidden="true" />Settings</Link>
@@ -105,7 +105,7 @@ export default function Profile() {
               <Section title="Account">
                 <div className="group">
                   <div className="row"><span className="row__main"><span className="row__meta">Name</span><span className="row__title">{user.name}</span></span></div>
-                  <div className="row"><span className="row__main"><span className="row__meta">Email</span><span className="row__title">{user.email}</span></span></div>
+                  {!isGuestUser(user) && <div className="row"><span className="row__main"><span className="row__meta">Email</span><span className="row__title">{user.email}</span></span></div>}
                   <div className="row"><span className="row__main"><span className="row__meta">Joined</span><span className="row__title">{since || '-'}</span></span></div>
                 </div>
               </Section>

@@ -249,21 +249,16 @@ function Banner({ v }) {
   );
 }
 
-/** One quiet line under the banner: who is in, who is bowling. */
+/** Who is in and who is bowling: three labelled columns under the scoreboard. */
 function CreaseLine({ v }) {
   if (!v || v.state !== 'live' || (!v.batters?.length && !v.bowler)) return null;
+  const [s, ns] = [...(v.batters || [])].sort((x, y) => (y.striker ? 1 : 0) - (x.striker ? 1 : 0));
+  const bf = (b) => b ? <span className="hc__p"><span>{b.name}</span> <b className="num">{b.runs ?? 0}{b.striker ? '*' : ''}</b><small className="num">{b.balls !== null && b.balls !== undefined ? ` (${b.balls})` : ''}</small></span> : <span className="hc__p muted">-</span>;
   return (
     <div className="hc__crease">
-      <span className="hc__bat">
-        {(v.batters || []).map((b) => (
-          <span key={b.name} className={b.striker ? 'is-on' : ''}>{b.name}{b.striker ? '*' : ''} <b className="num">{b.runs ?? 0}<small>{b.balls !== null && b.balls !== undefined ? ` (${b.balls})` : ''}</small></b></span>
-        ))}
-      </span>
-      {v.bowler && (
-        <span className="hc__bowl">
-          <small>{v.bowler.label === 'Best bowler' ? 'Best bowler' : 'Bowling'}</small>{v.bowler.name} <b className="num">{v.bowler.wickets ?? 0}-{v.bowler.runs ?? 0}<small> ({v.bowler.overs ?? 0})</small></b>
-        </span>
-      )}
+      <div><small>Striker</small>{bf(s)}</div>
+      <div><small>Non-striker</small>{bf(ns)}</div>
+      <div><small>{v.bowler?.label === 'Best bowler' ? 'Best bowler' : 'Bowler'}</small>{v.bowler ? <span className="hc__p"><span>{v.bowler.name}</span> <b className="num">{v.bowler.wickets ?? 0}/{v.bowler.runs ?? 0}</b><small className="num"> ({v.bowler.overs ?? 0})</small></span> : <span className="hc__p muted">-</span>}</div>
     </div>
   );
 }
@@ -276,8 +271,8 @@ function HeroCard({ v, fresh, children }) {
     <section className="score score--hero hc" aria-label={`Score: ${v.teams[0].name} v ${v.teams[1].name}`}>
       <div className="hc__top">
         <StatusPill state={v.state} />
-        <span className="hc__league">{v.kind === 'demo' && <LeagueMark league={league} size={26} />}<span>{league}</span></span>
-        <span className="hc__no">{v.matchNo ? `Match ${v.matchNo}` : v.format || ''}{v.kind !== 'demo' && <ConnChip fresh={fresh} />}</span>
+        <span className="hc__league">{v.kind === 'demo' && <LeagueMark league={league} size={22} />}<span>{league}</span>{(v.matchNo || v.format) && <small>{[v.matchNo ? `Match ${v.matchNo}` : null, v.format].filter(Boolean).join(' · ')}</small>}</span>
+        <span className="hc__no">{v.kind !== 'demo' ? <ConnChip fresh={fresh} /> : <span className="pill pill--sim">Simulated</span>}</span>
       </div>
       <Banner v={v} />
       {v.state !== 'live' && <p className={`score__status ${v.state === 'result' ? 'is-done' : ''}`}>{status}</p>}

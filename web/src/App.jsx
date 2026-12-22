@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Home as HomeIcon, BarChart3, Trophy, MessageCircle, CalendarDays, Bell, LogOut, Settings as Gear, User, Repeat, ShieldCheck, Medal, CloudOff, Sparkles, LineChart, Users, Globe2, PlayCircle } from 'lucide-react';
+import { Home as HomeIcon, BarChart3, Trophy, MessageCircle, CalendarDays, Bell, LogOut, Settings as Gear, User, Repeat, ShieldCheck, Medal, CloudOff, Sparkles, LineChart, Search, ChevronRight } from 'lucide-react';
 import { useMatch } from './hooks/useMatch.js';
 import { useAuth } from './hooks/useAuth.jsx';
 import { usePrefs } from './hooks/usePrefs.jsx';
@@ -15,7 +15,7 @@ import AuthDialog from './components/AuthDialog.jsx';
 import NamePrompt from './components/NamePrompt.jsx';
 import { Logo, useToast } from './components/ui.jsx';
 import { AskFab, openAsk } from './components/AskKrik.jsx';
-import LiveRail from './components/LiveRail.jsx';
+import Backdrop from './components/Backdrop.jsx';
 import Stats from './pages/Stats.jsx';
 import Welcome from './pages/Welcome.jsx';
 import Home from './pages/Home.jsx';
@@ -34,7 +34,7 @@ import NotFound from './pages/NotFound.jsx';
 const TABS = [
   { to: '/', label: 'Home', icon: HomeIcon },
   { to: '/matches', label: 'Matches', icon: CalendarDays },
-  { to: '/scorecard', label: 'Scorecard', icon: BarChart3 },
+  { to: '/scorecard', label: 'Match centre', short: 'Match', icon: BarChart3 },
   { to: '/predict', label: 'Predict', icon: Trophy },
   { to: '/chat', label: 'Chat', icon: MessageCircle },
 ];
@@ -46,7 +46,7 @@ const SIDE_ME = [
   { to: '/notifications', label: 'Notifications', icon: Bell },
   { to: '/settings', label: 'Settings', icon: Gear },
 ];
-const TITLES = { '': 'Home', matches: 'Matches', scorecard: 'Scorecard', predict: 'Predict', chat: 'Fan chat', ask: 'Ask Krik', leaderboard: 'Leaderboard', stats: 'Statistics', profile: 'Profile', notifications: 'Notifications', settings: 'Settings', admin: 'Admin', welcome: 'Welcome' };
+const TITLES = { '': 'Home', matches: 'Matches', scorecard: 'Match centre', predict: 'Predict', chat: 'Fan chat', ask: 'Ask Krik', leaderboard: 'Leaderboard', stats: 'Statistics', profile: 'Profile', notifications: 'Notifications', settings: 'Settings', admin: 'Admin', welcome: 'Welcome' };
 const STATE_ORDER = { live: 0, upcoming: 1, result: 2 };
 
 /** Which tab is current. A match opened from the list (/matches/:id) is a scorecard. */
@@ -194,7 +194,8 @@ export default function App() {
 
   if (needsChoice) {
     return (
-      <div className="app">
+      <div className="app app--bare">
+        <Backdrop />
         <Welcome current={mode} live={liveCount} onPick={pick} expired={mode === 'live' && !user} />
         <AuthDialog />
       </div>
@@ -203,14 +204,12 @@ export default function App() {
 
   const ctx = { mode, v, views, m, real, demo, demoViews, detail, fresh, overTick, openMatch, openDemo, teamName, onSwitchMode: () => navigate('/welcome') };
   let page;
-  let fab = true;
   if (p.length === 0) page = <Home {...ctx} />;
   else if (p[0] === 'matches' && p.length === 1) page = <Matches {...ctx} query={route.query} />;
   else if ((p[0] === 'scorecard' && p.length <= 2) || (p[0] === 'matches' && p.length === 2)) page = <Scorecard {...ctx} />;
   else if (p[0] === 'predict' && p.length === 1) page = <Predict {...ctx} />;
-  else if (p[0] === 'chat' && p.length === 1) { page = <ChatPage {...ctx} />; fab = false; }
+  else if (p[0] === 'chat' && p.length === 1) page = <ChatPage {...ctx} />;
   else {
-    fab = false;
     if (p[0] === 'ask' && p.length === 1) page = <AskPage {...ctx} />;
     else if (p[0] === 'leaderboard' && p.length === 1) page = <Leaderboard overTick={overTick} mode={mode} query={route.query} demoId={demoId} />;
     else if (p[0] === 'profile' && p.length === 1) page = <Profile mode={mode} />;
@@ -224,22 +223,70 @@ export default function App() {
   const unread = notes.forMode(mode).filter((x) => !x.read).length;
   const go = (to) => { setMenu(false); navigate(to); };
   const tab = currentTab(p);
-  const noRail = p.length === 0 || (p[0] === 'matches' && p.length === 1);
+  const title = TITLES[p[0] || ''] || 'Krikbuzz';
+  const search = (e) => { e.preventDefault(); const q = new FormData(e.currentTarget).get('q')?.toString().trim(); navigate(q ? `/matches?q=${encodeURIComponent(q)}` : '/matches'); };
+  const conn = mode === 'demo'
+    ? (m.conn === 'live' ? <span className="cchip cchip--ok"><span className="dot" />Live{m.viewers ? <span className="cchip__x num"> · {m.viewers.toLocaleString()} watching</span> : null}</span>
+      : m.conn === 'offline' ? <span className="cchip cchip--off"><CloudOff size={13} aria-hidden="true" />Offline</span>
+        : <span className="cchip cchip--warn"><span className="dot" />{m.conn === 'reconnecting' ? 'Reconnecting…' : 'Connecting…'}</span>)
+    : liveCount !== null ? <span className="cchip cchip--ok"><span className="dot" />{liveCount} live now</span> : null;
+  const NavLink = ({ n }) => (
+    <li><Link to={n.to} className="nav__a" aria-current={tab === n.to ? 'page' : undefined}><n.icon size={18} aria-hidden="true" /><span>{n.label}</span>
+      {n.to === '/notifications' && unread > 0 && <span className="nav__count num">{unread > 9 ? '9+' : unread}</span>}
+      {n.to === '/scorecard' && v?.state === 'live' && <span className="nav__live" aria-label="live" />}
+    </Link></li>
+  );
 
   return (
     <div className="app">
+      <Backdrop />
       <a href="#main" className="skip-link">Skip to content</a>
       <div className="sr-only" aria-live="polite" role="status">{announce}</div>
 
-      <header className="top">
-        <div className="wrap top__in">
-          <Link className="brand" to="/" aria-label="Krikbuzz home"><Logo size={28} /><span className="brand__word">Krikbuzz</span></Link>
-          <Link to="/welcome" className={`mode mode--${mode}`} aria-label={mode === 'demo' ? 'Demo simulator. Switch data' : 'Live data. Switch data'}>{mode === 'demo' ? 'DEMO' : 'LIVE'}</Link>
+      <aside className="side" aria-label="Main">
+        <Link className="brand" to="/" aria-label="Krikbuzz home"><Logo size={26} /><span className="brand__word">Krikbuzz</span><span className={`brand__mode brand__mode--${mode}`}>{mode === 'demo' ? 'Sim' : 'Live'}</span></Link>
+        <nav className="nav" aria-label="Sections">
+          <p className="nav__h">Watch</p>
+          <ul>
+            {SIDE_MAIN.map((n) => <NavLink key={n.to} n={n} />)}
+            <li><button type="button" className="nav__a" onClick={openAsk}><Sparkles size={18} aria-hidden="true" /><span>Ask Krik</span></button></li>
+          </ul>
+          <p className="nav__h">You</p>
+          <ul>
+            {SIDE_ME.map((n) => <NavLink key={n.to} n={n} />)}
+            {user?.role === 'admin' && <NavLink n={{ to: '/admin', label: 'Admin', icon: ShieldCheck }} />}
+          </ul>
+        </nav>
+        <div className="side__foot">
+          <div className="source">
+            <p className="source__h">Data source</p>
+            <div className="source__seg" role="group" aria-label="Data source">
+              <button type="button" aria-pressed={mode === 'demo'} onClick={() => mode !== 'demo' && pick('demo')}>Simulator</button>
+              <button type="button" aria-pressed={mode === 'live'} onClick={() => mode !== 'live' && pick('live')}>Real matches</button>
+            </div>
+            <p className="source__note">{mode === 'demo' ? 'Fictional teams, a ball every few seconds.' : 'Official scores from CricketData.org.'}</p>
+          </div>
+          {user ? (
+            <Link to="/profile" className="me"><span className="avatar">{initials(user.name)}</span><span className="me__t"><b>{user.name}</b><small>{isGuest ? 'Simulator guest' : user.role === 'admin' ? 'Admin' : 'Fan'}</small></span><ChevronRight size={16} aria-hidden="true" /></Link>
+          ) : (
+            <button type="button" className="btn btn--secondary btn--block" onClick={() => openAuth('login')}>Sign in</button>
+          )}
+        </div>
+      </aside>
+
+      <div className="frame">
+        <header className="top">
+          <Link className="brand brand--top" to="/" aria-label="Krikbuzz home"><Logo size={24} /><span className="brand__word">Krikbuzz</span></Link>
+          <p className="top__title">{title}</p>
+          <form className="top__search" role="search" onSubmit={search}>
+            <Search size={16} aria-hidden="true" />
+            <input name="q" type="search" placeholder="Search teams, leagues, matches" aria-label="Search matches" />
+          </form>
           <div className="top__end">
-            {mode === 'demo' && m.conn === 'live' && <span className="top__stat"><span className="dot" />Live{m.viewers ? <><Users size={15} aria-hidden="true" /><span className="num">{m.viewers.toLocaleString()}</span> watching</> : null}</span>}
-            {mode === 'live' && liveCount !== null && <span className="top__stat"><span className="dot" />{liveCount} live now</span>}
+            {conn}
+            <button type="button" className="iconbtn top__ask" onClick={openAsk} aria-label="Ask Krik about this match"><Sparkles size={19} aria-hidden="true" /></button>
             <Link to="/notifications" className="iconbtn" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
-              <Bell size={20} aria-hidden="true" />
+              <Bell size={19} aria-hidden="true" />
               {unread > 0 && <span className="count num">{unread > 9 ? '9+' : unread}</span>}
             </Link>
             {user ? (
@@ -248,14 +295,14 @@ export default function App() {
                 {menu && (
                   <div className="menu" role="menu">
                     <div className="menu__who"><b>{user.name}</b><small>{isGuest ? 'Simulator guest' : user.email}</small></div>
-                    {isGuest && <button type="button" className="menu__item" role="menuitem" onClick={() => { setMenu(false); openAuth('signup'); }}><User size={18} aria-hidden="true" />Create an account</button>}
-                    <button type="button" className="menu__item" role="menuitem" autoFocus onClick={() => go('/profile')}><User size={18} aria-hidden="true" />Profile</button>
-                    <button type="button" className="menu__item" role="menuitem" onClick={() => go('/leaderboard')}><Medal size={18} aria-hidden="true" />Leaderboard</button>
-                    <button type="button" className="menu__item" role="menuitem" onClick={() => go('/settings')}><Gear size={18} aria-hidden="true" />Settings</button>
-                    {user.role === 'admin' && <button type="button" className="menu__item" role="menuitem" onClick={() => go('/admin')}><ShieldCheck size={18} aria-hidden="true" />Admin</button>}
+                    {isGuest && <button type="button" className="menu__item" role="menuitem" onClick={() => { setMenu(false); openAuth('signup'); }}><User size={17} aria-hidden="true" />Create an account</button>}
+                    <button type="button" className="menu__item" role="menuitem" autoFocus onClick={() => go('/profile')}><User size={17} aria-hidden="true" />Profile</button>
+                    <button type="button" className="menu__item" role="menuitem" onClick={() => go('/leaderboard')}><Medal size={17} aria-hidden="true" />Leaderboard</button>
+                    <button type="button" className="menu__item" role="menuitem" onClick={() => go('/settings')}><Gear size={17} aria-hidden="true" />Settings</button>
+                    {user.role === 'admin' && <button type="button" className="menu__item" role="menuitem" onClick={() => go('/admin')}><ShieldCheck size={17} aria-hidden="true" />Admin</button>}
                     <div className="menu__sep" />
-                    <button type="button" className="menu__item" role="menuitem" onClick={() => go('/welcome')}><Repeat size={18} aria-hidden="true" />Switch to {mode === 'demo' ? 'live data' : 'demo simulator'}</button>
-                    <button type="button" className="menu__item menu__item--danger" role="menuitem" onClick={() => { logout(); setMenu(false); toast('Signed out', 'info'); }}><LogOut size={18} aria-hidden="true" />Sign out</button>
+                    <button type="button" className="menu__item" role="menuitem" onClick={() => go('/welcome')}><Repeat size={17} aria-hidden="true" />Switch to {mode === 'demo' ? 'real matches' : 'the simulator'}</button>
+                    <button type="button" className="menu__item menu__item--danger" role="menuitem" onClick={() => { logout(); setMenu(false); toast('Signed out', 'info'); }}><LogOut size={17} aria-hidden="true" />Sign out</button>
                   </div>
                 )}
               </div>
@@ -263,51 +310,25 @@ export default function App() {
               <button type="button" className="btn btn--secondary btn--sm" onClick={() => openAuth('login')}>Sign in</button>
             )}
           </div>
-        </div>
-      </header>
-
-      <div className={`shell ${noRail ? 'shell--norail' : ''}`}>
-        <nav className="side" aria-label="Main">
-          <ul>
-            {SIDE_MAIN.map((n) => (
-              <li key={n.to}><Link to={n.to} className="side__a" aria-current={tab === n.to ? 'page' : undefined}><n.icon size={20} aria-hidden="true" />{n.label}</Link></li>
-            ))}
-            <li><button type="button" className="side__a" onClick={openAsk}><Sparkles size={20} aria-hidden="true" />Ask Krik</button></li>
-          </ul>
-          <div className="side__sep" />
-          <ul>
-            {SIDE_ME.map((n) => (
-              <li key={n.to}><Link to={n.to} className="side__a" aria-current={tab === n.to ? 'page' : undefined}><n.icon size={20} aria-hidden="true" />{n.label}{n.to === '/notifications' && unread > 0 && <span className="side__count num">{unread > 9 ? '9+' : unread}</span>}</Link></li>
-            ))}
-            {user?.role === 'admin' && <li><Link to="/admin" className="side__a" aria-current={tab === '/admin' ? 'page' : undefined}><ShieldCheck size={20} aria-hidden="true" />Admin</Link></li>}
-          </ul>
-          <Link to="/welcome" className="side__mode">
-            {mode === 'demo' ? <PlayCircle size={22} aria-hidden="true" /> : <Globe2 size={22} aria-hidden="true" />}
-            <span><b>{mode === 'demo' ? 'Demo simulator' : 'Live data'}</b><small>{mode === 'demo' ? 'Switch to real matches' : 'Switch to the simulator'}</small></span>
-          </Link>
-        </nav>
+        </header>
 
         <main id="main" className="main">
-          <div className="page" style={{ gap: 'var(--s-4)' }}>
-            {mode === 'demo' && m.conn === 'offline' && <div className="banner" role="alert"><CloudOff size={16} aria-hidden="true" />You're offline. Scores will catch up when you reconnect.</div>}
-            {mode === 'live' && real.error && !real.data && <div className="banner banner--err" role="alert">Matches couldn't load: {real.error}<button type="button" className="tbtn" onClick={() => real.refresh()}>Try again</button></div>}
-            {page}
-          </div>
+          {mode === 'demo' && m.conn === 'offline' && <div className="banner" role="alert"><CloudOff size={16} aria-hidden="true" />You're offline. Scores will catch up when you reconnect.</div>}
+          {mode === 'live' && real.error && !real.data && <div className="banner banner--err" role="alert">Matches couldn't load: {real.error}<button type="button" className="tbtn" onClick={() => real.refresh()}>Try again</button></div>}
+          {page}
           <footer className="foot">
-            <span>{mode === 'demo' ? 'Demo simulator with fictional teams.' : 'Scores from CricketData.org. Flags from flagcdn.com.'} AI answers only from match data.</span>
+            <span>{mode === 'demo' ? 'Simulator with fictional teams.' : 'Scores from CricketData.org. Flags from flagcdn.com.'} Ask Krik answers only from match data.</span>
             <span>Krikbuzz Live</span>
           </footer>
         </main>
-
-        {!noRail && <LiveRail mode={mode} v={v} m={m} views={views} openMatch={openMatch} />}
       </div>
 
-      {fab && <div className={noRail ? 'fab-always' : undefined}><AskFab v={v} page={p[0] || 'home'} mode={mode} /></div>}
+      <AskFab v={v} page={p[0] || 'home'} mode={mode} button={false} />
       <nav className="tabs" aria-label="Sections">
         {TABS.map((n) => (
           <Link key={n.to} to={n.to} className="tab" aria-current={tab === n.to ? 'page' : undefined}>
             <n.icon size={20} aria-hidden="true" />
-            <span>{n.label}</span>
+            <span>{n.short || n.label}</span>
           </Link>
         ))}
       </nav>

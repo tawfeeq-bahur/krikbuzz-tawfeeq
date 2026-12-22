@@ -138,11 +138,11 @@ export function AskPanel({ v, page, autoFocus = false, seed = null }) {
   );
 }
 
-export const railVisible = () => typeof document !== 'undefined' && !!document.querySelector('.rr')?.offsetParent;
-export const openAsk = () => window.dispatchEvent(new Event(railVisible() ? 'kb:rail-ask' : 'kb:ask'));
+
+export const openAsk = () => window.dispatchEvent(new Event('kb:ask'));
 
 /** Floating button + sheet (right panel on desktop). Knows which page it was opened from. */
-export function AskFab({ v, page, mode }) {
+export function AskFab({ v, page, mode, button = true }) {
   const [open, setOpen] = useState(false);
   const btnRef = useRef(null);
   useEffect(() => {
@@ -152,17 +152,18 @@ export function AskFab({ v, page, mode }) {
   }, []);
   useEffect(() => {
     if (!open) return undefined;
+    const opener = document.activeElement;
     const onKey = (e) => e.key === 'Escape' && setOpen(false);
     window.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; btnRef.current?.focus(); };
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; (btnRef.current || opener)?.focus?.(); };
   }, [open]);
   return (
     <>
-      <button ref={btnRef} type="button" className="fab" onClick={() => setOpen(true)} aria-label="Ask Krik about this match" aria-haspopup="dialog">
+      {button && <button ref={btnRef} type="button" className="fab" onClick={() => setOpen(true)} aria-label="Ask Krik about this match" aria-haspopup="dialog">
         <Sparkles size={20} aria-hidden="true" /><span className="fab__label">Ask Krik</span>
-      </button>
+      </button>}
       {open && createPortal(
         <div className="scrim scrim--side" onClick={() => setOpen(false)}>
           <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="ask-title" onClick={(e) => e.stopPropagation()}>

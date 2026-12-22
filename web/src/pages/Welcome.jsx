@@ -1,6 +1,6 @@
 import { Globe2, PlayCircle, Lock, Check, ChevronRight } from 'lucide-react';
 import { Logo } from '../components/ui.jsx';
-import { useAuth } from '../hooks/useAuth.jsx';
+import { useAuth, isGuestUser } from '../hooks/useAuth.jsx';
 
 export default function Welcome({ onPick, current, live, expired }) {
   const { user } = useAuth();
@@ -21,7 +21,7 @@ export default function Welcome({ onPick, current, live, expired }) {
             <b>Live data</b>
             <span>Real matches from around the world with official scores, full scorecards, winner picks, fan chat and Ask Krik.</span>
             <span className="choice__meta">
-              {user ? <span className="ok"><Check size={14} aria-hidden="true" />Signed in as {user.name}</span> : <span className="lock"><Lock size={14} aria-hidden="true" />Needs a free account</span>}
+              {user && !isGuestUser(user) ? <span className="ok"><Check size={14} aria-hidden="true" />Signed in as {user.name}</span> : <span className="lock"><Lock size={14} aria-hidden="true" />{user ? 'Needs a free account (name-only guests can only use the simulator)' : 'Needs a free account'}</span>}
               {live !== null && live !== undefined && <span className="livecount"><span className="dot dot--pulse" />{live} live now</span>}
             </span>
           </span>
