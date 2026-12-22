@@ -7,45 +7,11 @@ import { ScoreCard, SourceChips } from '../components/match.jsx';
 import Commentary from '../components/Commentary.jsx';
 import { winEstimate, projectedTotal } from '../lib/match.js';
 import { ago, fmtDate } from '../lib/format.js';
+import { demoInnings, realInnings } from '../lib/innings.js';
+import { Manhattan, Worm, RunSources, TopScorers, BowlingFigures } from '../components/charts.jsx';
 
 const num = (x) => (x === null || x === undefined ? '-' : x);
 const ORD = ['1st', '2nd', '3rd', '4th'];
-
-function demoInnings(card, teamName) {
-  return (card?.innings || []).map((inn) => ({
-    key: `d${inn.number}`,
-    team: teamName(inn.battingTeam),
-    short: inn.battingTeam,
-    total: { runs: inn.runs, wickets: inn.wickets, overs: inn.overs },
-    batting: inn.batting.map((b) => ({ name: b.name, how: b.out || (inn.complete ? 'not out' : 'batting'), runs: b.runs, balls: b.balls, fours: b.fours, sixes: b.sixes, sr: b.strikeRate, atCrease: !inn.complete && (inn.striker === b.name || inn.nonStriker === b.name), striker: !inn.complete && inn.striker === b.name })),
-    bowling: inn.bowling.map((b) => ({ name: b.name, overs: b.overs, maidens: null, runs: b.runs, wickets: b.wickets, economy: b.economy })),
-    extras: { total: inn.extras?.total ?? 0, text: `wd ${inn.extras?.wides ?? 0}, nb ${inn.extras?.noballs ?? 0}` },
-    fow: inn.fallOfWickets || [],
-    partnership: inn.complete ? null : inn.partnership,
-    overRuns: inn.overRuns || [],
-    current: !inn.complete,
-  }));
-}
-function realInnings(sc, teams) {
-  return (sc?.innings || []).map((inn, i) => {
-    const e = inn.extras || null;
-    const total = e ? (e.r ?? e.total ?? Object.values(e).filter((x) => typeof x === 'number').reduce((a, b) => a + b, 0)) : null;
-    const text = e ? Object.entries(e).filter(([k, val]) => k !== 'r' && k !== 'total' && typeof val === 'number').map(([k, val]) => `${k} ${val}`).join(', ') : '';
-    const t = teams.find((x) => x.name.toLowerCase() === String(inn.team || '').toLowerCase());
-    return {
-      key: `r${i}`,
-      team: inn.team,
-      short: t?.short || inn.team,
-      total: inn.total,
-      batting: inn.batting.map((b) => ({ ...b, how: b.dismissal, atCrease: /not out|batting/i.test(b.dismissal || '') && i === sc.innings.length - 1, striker: false })),
-      bowling: inn.bowling,
-      extras: total !== null ? { total, text } : null,
-      fow: [],
-      partnership: null,
-      overRuns: [],
-    };
-  });
-}
 
 function insights(innings, v) {
   const bats = innings.flatMap((inn) => inn.batting.map((b) => ({ ...b, team: inn.short }))).filter((b) => b.runs !== null && b.runs !== undefined);
@@ -167,7 +133,7 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
             ? <Commentary balls={m.balls} summaries={m.summaries} teams={Object.fromEntries((m.match?.teams || []).map((t) => [t.code, t]))} />
             : tables}
         </div>
-        <div>
+        <div className="rail">
           <Section title="Match insights" note="Worked out from the scorecard. The win estimate is a run-rate model, not AI.">
             {ins.length ? (
               <div className="group">
@@ -180,6 +146,17 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
               </div>
             ) : <div className="group"><Empty small title="Insights appear once the scorecard has numbers" /></div>}
           </Section>
+          {innings.length > 0 && (
+            <Section title="Charts">
+              <div className="vizgrid">
+                <Worm innings={innings} maxOvers={v.limitBalls ? v.limitBalls / 6 : null} target={v.target} />
+                <Manhattan innings={innings} maxOvers={v.limitBalls ? v.limitBalls / 6 : null} />
+                <TopScorers inn={active} />
+                <BowlingFigures inn={active} />
+                <RunSources innings={innings} />
+              </div>
+            </Section>
+          )}
           {v.kind === 'real' && detail?.data && (
             <p className="note"><button type="button" onClick={detail.reload}><RotateCw size={12} aria-hidden="true" /> Refresh</button> {detail.data.fetchedAt ? `Scorecard updated ${ago(detail.data.fetchedAt)}.` : ''} Source: CricketData.org.</p>
           )}

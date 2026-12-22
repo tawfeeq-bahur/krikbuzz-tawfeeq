@@ -111,7 +111,8 @@ function DemoPredict({ m, v, overTick }) {
   const rank = stats?.rank ?? mine.me?.rank;
 
   return (
-    <>
+    <div className="cols">
+      <div>
       {target ? (
         <section className="card stack" style={{ gap: 'var(--s-4)' }} aria-labelledby="q">
           <div className="qhead">
@@ -139,6 +140,8 @@ function DemoPredict({ m, v, overTick }) {
       )}
 
       {target && <Split total={total} rows={BUCKETS.map((b) => ({ id: b.id, n: counts?.[b.id] || 0 }))} />}
+      </div>
+      <div className="rail">
 
       {user && <Stats items={[{ label: 'Points', value: points }, { label: 'Rank', value: rank ? `#${rank}` : '-' }, { label: 'Accuracy', value: `${stats?.accuracy ?? 0}%` }]} />}
 
@@ -156,7 +159,8 @@ function DemoPredict({ m, v, overTick }) {
       )}
 
       <Board rows={m.leaderboard || []} user={user} to="/leaderboard" />
-    </>
+      </div>
+    </div>
   );
 }
 
@@ -200,7 +204,8 @@ function LivePredict({ v, views, openMatch }) {
   const rank = user ? board.find((r) => r.userId === Number(user.id))?.rank : null;
 
   return (
-    <>
+    <div className="cols">
+      <div>
       <section className="card stack" style={{ gap: 'var(--s-4)' }} aria-labelledby="q">
         <div className="qhead"><span>{closed ? 'Match over' : v.state === 'live' ? 'In play: 5 points' : 'Before the start: 10 points'}</span></div>
         <h2 id="q" className="qtitle">{closed ? (picks?.winner ? `${picks.winner} won` : v.status || 'Match over') : 'Who will win?'}</h2>
@@ -227,6 +232,22 @@ function LivePredict({ v, views, openMatch }) {
       </section>
 
       <Split total={total} rows={(picks?.counts || v.teams.map((t) => ({ team: t.name, n: 0 }))).map((c) => ({ id: v.teams.find((x) => x.name === c.team)?.short || c.team, n: c.n }))} />
+      {more.length > 0 && (
+        <Section title="More matches to pick">
+          <div className="group">
+            {more.map((x) => (
+              <button key={x.id} type="button" className="row" onClick={() => openMatch(x.id, '/predict')}>
+                <TeamLogo team={x.teams[0]} size={24} />
+                <span className="row__main"><span className="row__title">{x.teams[0].short} v {x.teams[1].short}</span><span className="row__meta">{x.state === 'live' ? 'In play, 5 points' : 'Upcoming, 10 points'}</span></span>
+                <TeamLogo team={x.teams[1]} size={24} />
+              </button>
+            ))}
+          </div>
+        </Section>
+      )}
+
+      </div>
+      <div className="rail">
 
       {user && me && <Stats items={[{ label: 'Points', value: me.points }, { label: 'Rank', value: rank ? `#${rank}` : '-' }, { label: 'Accuracy', value: `${settled ? Math.round((me.won / settled) * 100) : 0}%` }]} />}
 
@@ -243,28 +264,15 @@ function LivePredict({ v, views, openMatch }) {
         </Section>
       )}
 
-      {more.length > 0 && (
-        <Section title="More matches to pick">
-          <div className="group">
-            {more.map((x) => (
-              <button key={x.id} type="button" className="row" onClick={() => openMatch(x.id, '/predict')}>
-                <TeamLogo team={x.teams[0]} size={24} />
-                <span className="row__main"><span className="row__title">{x.teams[0].short} v {x.teams[1].short}</span><span className="row__meta">{x.state === 'live' ? 'In play, 5 points' : 'Upcoming, 10 points'}</span></span>
-                <TeamLogo team={x.teams[1]} size={24} />
-              </button>
-            ))}
-          </div>
-        </Section>
-      )}
-
       <Board rows={board} user={user} to="/leaderboard?board=picks" />
-    </>
+      </div>
+    </div>
   );
 }
 
 export default function Predict({ mode, v, views, m, overTick, openMatch }) {
   return (
-    <div className="page page--narrow">
+    <div className="page">
       <PageHeader title="Predict" sub={mode === 'demo' ? 'Call the runs in each over' : 'Pick the winner of each match'} />
       <MatchSwitch v={v} to={mode === 'demo' ? '/scorecard' : '/matches'} />
       {mode === 'demo' ? <DemoPredict m={m} v={v} overTick={overTick} /> : <LivePredict v={v} views={views} openMatch={openMatch} />}

@@ -56,7 +56,7 @@ export default function Matches({ mode, views, demo, real, query, openMatch, onS
   const updated = real.data?.fetchedAt ? `Updated ${ago(real.data.fetchedAt)}` : '';
 
   return (
-    <div className="page page--narrow">
+    <div className="page">
       <PageHeader title="Matches" sub={updated || 'Live, upcoming and recent matches'} end={real.data?.configured ? <button type="button" className="iconbtn" onClick={() => real.refresh()} aria-label="Refresh matches"><RotateCw size={18} className={real.loading ? 'spin' : ''} aria-hidden="true" /></button> : null} />
       <div className="stack">
         <label className="search">
@@ -80,7 +80,7 @@ export default function Matches({ mode, views, demo, real, query, openMatch, onS
         <>
           {groups.filter(([, list]) => list.length).map(([title, list]) => (
             <Section key={title || 'all'} title={title}>
-              <div className="group">{list.map((x) => <MatchRow key={x.id} v={x} onOpen={() => openMatch(x.id)} />)}</div>
+              <div className="group mgrid">{list.map((x) => <MatchRow key={x.id} v={x} onOpen={() => openMatch(x.id)} />)}</div>
             </Section>
           ))}
           {!shown.length && (

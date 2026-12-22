@@ -5,6 +5,8 @@ import { Link, navigate } from '../router.jsx';
 import { Section, TextLink, TeamLogo, Empty, Avatar, useToast } from '../components/ui.jsx';
 import { ScoreCard, MatchRow } from '../components/match.jsx';
 import { fmtDay, fmtClock } from '../lib/format.js';
+import { demoInnings, realInnings } from '../lib/innings.js';
+import { Manhattan, Worm, TopScorers, RunSources } from '../components/charts.jsx';
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 
@@ -36,10 +38,29 @@ function Upcoming({ views, openMatch, configured }) {
   );
 }
 
-export default function Home({ mode, v, views, m, real, fresh, openMatch, onSwitchMode }) {
+export default function Home({ mode, v, views, m, real, detail, fresh, openMatch, onSwitchMode, teamName }) {
   const { user } = useAuth();
   const first = user?.name?.split(/\s+/)[0];
   const others = views.filter((x) => x.state === 'live' && x.id !== v?.id).slice(0, 3);
+  const innings = !v ? [] : mode === 'demo' ? demoInnings(v.card, teamName) : realInnings(detail?.data?.scorecard, v.teams);
+  const cur = innings[innings.length - 1];
+  const charts = !innings.length ? null : mode === 'demo' ? (
+    <Section title="Match analysis" note="Drawn from the ball-by-ball scorecard. Hover or tap for exact numbers.">
+      <div className="vizgrid vizgrid--2">
+        <Worm innings={innings} maxOvers={v.limitBalls ? v.limitBalls / 6 : null} target={v.target} />
+        <Manhattan innings={innings} maxOvers={v.limitBalls ? v.limitBalls / 6 : null} />
+        <TopScorers inn={cur} limit={4} />
+        <RunSources innings={innings} />
+      </div>
+    </Section>
+  ) : (
+    <Section title="Match analysis" note="From the official scorecard.">
+      <div className="vizgrid vizgrid--2">
+        <TopScorers inn={cur} limit={5} />
+        <RunSources innings={innings} />
+      </div>
+    </Section>
+  );
   const scoreTo = mode === 'demo' ? '/scorecard' : v ? `/scorecard/${encodeURIComponent(v.id)}` : '/matches';
 
   const main = v ? (
@@ -117,8 +138,8 @@ export default function Home({ mode, v, views, m, real, fresh, openMatch, onSwit
         <Link to="/matches" className="roundbtn" aria-label="Find a match"><Search size={18} aria-hidden="true" /></Link>
       </div>
       <div className="cols">
-        <div>{main}</div>
-        <div>{side}</div>
+        <div>{main}{charts}</div>
+        <div className="rail">{side}</div>
       </div>
     </div>
   );
