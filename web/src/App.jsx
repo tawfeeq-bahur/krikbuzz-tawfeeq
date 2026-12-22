@@ -7,10 +7,12 @@ import { useMode } from './hooks/useMode.jsx';
 import { useNotifications } from './hooks/useNotifications.jsx';
 import { useRealMatches } from './hooks/useRealMatches.js';
 import { useRealDetail } from './hooks/useRealDetail.js';
+import { useDemoMatches } from './hooks/useDemoMatches.js';
 import { useRoute, Link, navigate } from './router.jsx';
-import { realView, demoView } from './lib/match.js';
+import { realView, demoView, demoRow } from './lib/match.js';
 import { initials } from './lib/format.js';
 import AuthDialog from './components/AuthDialog.jsx';
+import NamePrompt from './components/NamePrompt.jsx';
 import { Logo, useToast } from './components/ui.jsx';
 import { AskFab, openAsk } from './components/AskKrik.jsx';
 import LiveRail from './components/LiveRail.jsx';
@@ -28,8 +30,6 @@ import Notifications from './pages/Notifications.jsx';
 import Settings from './pages/Settings.jsx';
 import Admin from './pages/Admin.jsx';
 import NotFound from './pages/NotFound.jsx';
-
-export const DEMO_ID = 'demo';
 
 const TABS = [
   { to: '/', label: 'Home', icon: HomeIcon },
@@ -59,9 +59,12 @@ function currentTab(parts) {
 export default function App() {
   const route = useRoute();
   const toast = useToast();
-  const { user, openAuth, logout, dialog } = useAuth();
+  const { user, isGuest, openAuth, logout, dialog } = useAuth();
+  const [watchOnly, setWatchOnly] = useState(() => { try { return sessionStorage.getItem('kb.watchOnly') === '1'; } catch { return false; } });
+  useEffect(() => { const ask = () => { setWatchOnly(false); try { sessionStorage.removeItem('kb.watchOnly'); } catch { /* private mode */ } }; window.addEventListener('kb:askname', ask); return () => window.removeEventListener('kb:askname', ask); }, []);
+  const skipName = useCallback(() => { setWatchOnly(true); try { sessionStorage.setItem('kb.watchOnly', '1'); } catch { /* private mode */ } }, []);
   const { prefs, toggleWatch } = usePrefs();
-  const { mode, setMode, focusId, setFocusId } = useMode();
+  const { mode, setMode, focusId, setFocusId, demoId, setDemoId } = useMode();
   const notes = useNotifications();
   const [menu, setMenu] = useState(false);
   const [overTick, setOverTick] = useState(0);
@@ -77,17 +80,24 @@ export default function App() {
 
   // ---- demo match: connected only when the simulator is what the fan is watching
   const wantDemo = mode === 'demo' || p[0] === 'admin';
-  const m = useMatch(wantDemo ? DEMO_ID : null, {
+  const m = useMatch(wantDemo ? demoId : null, {
     onOver: (o) => {
       setOverTick((t) => t + 1);
       if (mode === 'demo' && o.settled && user && prefs.notify.predictions) {
-        notes.add({ mode: 'demo', type: 'prediction', title: 'Prediction results are in', body: `Over ${o.over + 1} went for ${o.runs} runs (${o.bucket}).`, to: '/predict', key: `over-${o.cycle}-${o.innings}-${o.over}` });
+        notes.add({ mode: 'demo', type: 'prediction', title: 'Prediction results are in', body: `Over ${o.over + 1} went for ${o.runs} runs (${o.bucket}).`, to: '/predict', key: `over-${o.matchId}-${o.cycle}-${o.innings}-${o.over}` });
         toast(`Over ${o.over + 1} went for ${o.runs}. Your points are in.`, 'info');
       }
     },
     onCaughtUp: (n) => mode === 'demo' && toast(`Back online. Caught up on ${n} ball${n === 1 ? '' : 's'}.`, 'ok'),
   });
   const demo = useMemo(() => demoView(m), [m]);
+  const demoList = useDemoMatches(mode === 'demo');
+  const demoViews = useMemo(() => demoList.map(demoRow), [demoList]);
+  const openDemo = useCallback((id, to) => { setDemoId(id); navigate(to || '/'); }, [setDemoId]);
+  // Push alerts link to /?match=<id>; a saved match that no longer exists falls back to the first.
+  const linked = route.query.get('match');
+  useEffect(() => { if (linked) setDemoId(linked); }, [linked]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (demoList.length && !demoList.some((x) => x.id === demoId)) setDemoId('demo'); }, [demoList, demoId]); // eslint-disable-line react-hooks/exhaustive-deps
   const teamName = useCallback((code) => m.match?.teams.find((t) => t.code === code)?.name || code, [m.match]);
 
   // ---- real matches
@@ -116,11 +126,11 @@ export default function App() {
 
   // ---- mode: live data needs an account
   const pick = (next) => {
-    if (next === 'live' && !user) { setWantLive(true); openAuth('signup'); return; }
+    if (next === 'live' && (!user || isGuest)) { setWantLive(true); openAuth('signup'); return; }
     setMode(next);
     if (route.path === '/welcome') navigate(next === 'live' ? '/matches' : '/', { replace: true });
   };
-  useEffect(() => { if (wantLive && user) { setWantLive(false); setMode('live'); if (route.path === '/welcome') navigate('/matches', { replace: true }); } }, [wantLive, user]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (wantLive && user && !isGuest) { setWantLive(false); setMode('live'); if (route.path === '/welcome') navigate('/matches', { replace: true }); } }, [wantLive, user]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (wantLive && !dialog && !user) setWantLive(false); }, [dialog]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- alerts: watched real matches going live
@@ -136,6 +146,7 @@ export default function App() {
 
   // ---- demo match moments: notification centre + polite screen-reader announcements
   const seenSeq = useRef(null);
+  useEffect(() => { seenSeq.current = null; setAnnounce(''); }, [demoId]);
   useEffect(() => {
     const b = m.balls[m.balls.length - 1];
     if (!b) return;
@@ -150,20 +161,20 @@ export default function App() {
     const N = prefs.notify;
     if (b.isWicket && N.wickets) {
       setAnnounce(`Wicket. ${b.dismissed} is out. ${score}`);
-      if (recent) notes.add({ mode: 'demo', type: 'wicket', title: `Wicket: ${b.dismissed}`, body: `${b.bowler} takes the wicket. ${score}`, to: '/', key: `b${b.seq}` });
+      if (recent) notes.add({ mode: 'demo', type: 'wicket', title: `Wicket: ${b.dismissed}`, body: `${b.bowler} takes the wicket. ${score}`, to: '/', key: `${b.matchId}-b${b.seq}` });
     } else if ((b.isSix || b.isFour) && N.boundaries) {
       setAnnounce(`${b.isSix ? 'Six' : 'Four'} by ${b.batter}. ${score}`);
-      if (recent) notes.add({ mode: 'demo', type: b.isSix ? 'six' : 'four', title: `${b.isSix ? 'Six' : 'Four'}: ${b.batter}`, body: `Off ${b.bowler}. ${score}`, to: '/', key: `b${b.seq}` });
+      if (recent) notes.add({ mode: 'demo', type: b.isSix ? 'six' : 'four', title: `${b.isSix ? 'Six' : 'Four'}: ${b.batter}`, body: `Off ${b.bowler}. ${score}`, to: '/', key: `${b.matchId}-b${b.seq}` });
     }
     if (b.endOfOver && !b.endOfInnings && N.overs) {
       setAnnounce(`End of over ${b.over + 1}. ${score}`);
-      if (recent) notes.add({ mode: 'demo', type: 'over', title: `End of over ${b.over + 1}`, body: `${b.overRuns ?? ''} runs off the over. ${score}`, to: '/', key: `o${b.cycle}-${b.innings}-${b.over}` });
+      if (recent) notes.add({ mode: 'demo', type: 'over', title: `End of over ${b.over + 1}`, body: `${b.overRuns ?? ''} runs off the over. ${score}`, to: '/', key: `${b.matchId}-o${b.cycle}-${b.innings}-${b.over}` });
     }
     if (b.endOfInnings && N.innings) {
       const title = b.endOfMatch ? 'Match result' : 'Innings break';
       const body = b.endOfMatch && b.result ? b.result : `${t.name} finish on ${b.score.runs}/${b.score.wickets} (${b.score.overs})`;
       setAnnounce(`${title}. ${body}`);
-      if (recent) notes.add({ mode: 'demo', type: 'innings', title, body, to: '/', key: `i${b.cycle}-${b.innings}` });
+      if (recent) notes.add({ mode: 'demo', type: 'innings', title, body, to: '/', key: `${b.matchId}-i${b.cycle}-${b.innings}` });
     }
   }, [m.lastSeq]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -178,7 +189,7 @@ export default function App() {
   }, [menu]);
   useEffect(() => { document.title = `${TITLES[p[0] || ''] || 'Krikbuzz'} · Krikbuzz Live`; }, [route.path]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const needsChoice = !mode || route.path === '/welcome' || (mode === 'live' && !user);
+  const needsChoice = !mode || route.path === '/welcome' || (mode === 'live' && (!user || isGuest));
   const liveCount = real.data?.configured ? views.filter((x) => x.state === 'live').length : null;
 
   if (needsChoice) {
@@ -190,7 +201,7 @@ export default function App() {
     );
   }
 
-  const ctx = { mode, v, views, m, real, demo, detail, fresh, overTick, openMatch, teamName, onSwitchMode: () => navigate('/welcome') };
+  const ctx = { mode, v, views, m, real, demo, demoViews, detail, fresh, overTick, openMatch, openDemo, teamName, onSwitchMode: () => navigate('/welcome') };
   let page;
   let fab = true;
   if (p.length === 0) page = <Home {...ctx} />;
@@ -201,7 +212,7 @@ export default function App() {
   else {
     fab = false;
     if (p[0] === 'ask' && p.length === 1) page = <AskPage {...ctx} />;
-    else if (p[0] === 'leaderboard' && p.length === 1) page = <Leaderboard overTick={overTick} mode={mode} query={route.query} />;
+    else if (p[0] === 'leaderboard' && p.length === 1) page = <Leaderboard overTick={overTick} mode={mode} query={route.query} demoId={demoId} />;
     else if (p[0] === 'profile' && p.length === 1) page = <Profile mode={mode} />;
     else if (p[0] === 'stats' && p.length === 1) page = <Stats mode={mode} />;
     else if (p[0] === 'notifications' && p.length === 1) page = <Notifications mode={mode} />;
@@ -236,7 +247,8 @@ export default function App() {
                 <button type="button" className="avatarbtn" onClick={() => setMenu((x) => !x)} aria-haspopup="menu" aria-expanded={menu} aria-label={`Account menu for ${user.name}`}><span className="avatar">{initials(user.name)}</span></button>
                 {menu && (
                   <div className="menu" role="menu">
-                    <div className="menu__who"><b>{user.name}</b><small>{user.email}</small></div>
+                    <div className="menu__who"><b>{user.name}</b><small>{isGuest ? 'Simulator guest' : user.email}</small></div>
+                    {isGuest && <button type="button" className="menu__item" role="menuitem" onClick={() => { setMenu(false); openAuth('signup'); }}><User size={18} aria-hidden="true" />Create an account</button>}
                     <button type="button" className="menu__item" role="menuitem" autoFocus onClick={() => go('/profile')}><User size={18} aria-hidden="true" />Profile</button>
                     <button type="button" className="menu__item" role="menuitem" onClick={() => go('/leaderboard')}><Medal size={18} aria-hidden="true" />Leaderboard</button>
                     <button type="button" className="menu__item" role="menuitem" onClick={() => go('/settings')}><Gear size={18} aria-hidden="true" />Settings</button>
@@ -299,6 +311,7 @@ export default function App() {
           </Link>
         ))}
       </nav>
+      {mode === 'demo' && !user && !watchOnly && !dialog && <NamePrompt onSkip={skipName} />}
       <AuthDialog />
     </div>
   );

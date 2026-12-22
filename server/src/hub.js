@@ -169,6 +169,7 @@ export function createHub({ server, store, pubsub, cfg, log = console }) {
   return {
     warm,
     latestSeq: (matchId) => room(matchId).latestSeq,
+    watching: (matchId) => (rooms.get(matchId)?.clients.size || 0) > 0,
     stats: () => ({ rooms: [...rooms].map(([id, r]) => ({ matchId: id, clients: r.clients.size, buffered: r.buffer.length, latestSeq: r.latestSeq })) }),
     viewers: () => [...presence.values()].reduce((s, p) => s + p.count, 0) || [...rooms.values()].reduce((s, r) => s + r.clients.size, 0),
     close() {

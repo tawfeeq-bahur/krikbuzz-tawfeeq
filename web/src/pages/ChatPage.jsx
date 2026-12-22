@@ -16,7 +16,7 @@ export default function ChatPage({ mode, v, m, fresh }) {
       ) : (
         <div className="cols">
           <div className="stack">
-            <MatchSwitch v={v} to={mode === 'demo' ? '/scorecard' : '/matches'} note={v.teams.map((t) => t.score).some(Boolean) ? <span className="num">{v.batIdx >= 0 ? `${v.teams[v.batIdx].short} ${v.runs ?? ''}${v.wickets !== null && v.wickets !== undefined ? `/${v.wickets}` : ''}` : ''}</span> : null} />
+            <MatchSwitch v={v} to="/matches" note={v.teams.map((t) => t.score).some(Boolean) ? <span className="num">{v.batIdx >= 0 ? `${v.teams[v.batIdx].short} ${v.runs ?? ''}${v.wickets !== null && v.wickets !== undefined ? `/${v.wickets}` : ''}` : ''}</span> : null} />
             <Chat matchId={v.chatId} messages={messages} onSent={room.reload} viewers={mode === 'demo' ? m.viewers : null} />
           </div>
           <div className="hide-mobile"><ScoreCard v={v} fresh={fresh} /></div>

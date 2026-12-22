@@ -24,7 +24,12 @@ export function loadConfig(overrides = {}) {
     simulator: bool(env.SIMULATOR, true),
     ballIntervalMs: num(env.BALL_INTERVAL_MS, 2500),
     oversPerInnings: num(env.OVERS_PER_INNINGS, 5),
+    // How many simulated matches run side by side (1-24).
+    demoMatches: num(env.DEMO_MATCHES, 24),
     simSeed: env.SIM_SEED || '',
+    // Sample fans the simulator plays as: they predict overs on watched demo matches so the
+    // leaderboard, top fans and crowd split are never empty. 0 turns them off.
+    sampleFans: num(env.SAMPLE_FANS, 10),
     // LLM: any OpenAI-compatible chat completions endpoint (Groq, Gemini, OpenRouter...).
     llm: {
       provider: env.LLM_PROVIDER || '',

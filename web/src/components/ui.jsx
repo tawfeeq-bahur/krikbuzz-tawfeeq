@@ -4,6 +4,7 @@ import { CheckCircle2, AlertTriangle, XCircle, Info, ChevronLeft } from 'lucide-
 import { Link } from '../router.jsx';
 import { initials } from '../lib/format.js';
 import { teamArt } from '../lib/flags.js';
+import { Crest, isDemoTeam } from './crest.jsx';
 
 export function Logo({ size = 28 }) {
   return (
@@ -58,6 +59,7 @@ export function StatusPill({ state }) {
 export function TeamLogo({ team, size = 32 }) {
   const label = (team?.short || team?.name || '?').slice(0, size < 30 ? 2 : 3);
   const art = teamArt(team, size);
+  if (!art && isDemoTeam(team)) return <Crest team={team} size={size} />;
   return (
     <span className={`logo ${art ? `logo--${art.kind}` : ''}`} style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.32)) }} aria-hidden="true">
       {art

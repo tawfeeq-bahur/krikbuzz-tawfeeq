@@ -3,6 +3,8 @@ import { api, tokenStore } from '../api.js';
 
 const AuthCtx = createContext(null);
 const USER_KEY = 'kb.user';
+/** Simulator guests signed up with a name only; their address is a reserved placeholder. */
+export const isGuestUser = (u) => !!u?.email?.endsWith('@guest.krikbuzz.invalid');
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
@@ -32,9 +34,15 @@ export function AuthProvider({ children }) {
     save(r.user, r.token);
     return r.user;
   }, []);
+  const guest = useCallback(async (name) => {
+    const r = await api('/auth/guest', { method: 'POST', body: { name } });
+    save(r.user, r.token);
+    return r.user;
+  }, []);
   const logout = useCallback(() => save(null, null), []);
+  const isGuest = isGuestUser(user);
 
-  const value = useMemo(() => ({ user, login, signup, logout, dialog, openAuth: (mode = 'login') => setDialog(mode), closeAuth: () => setDialog(null) }), [user, login, signup, logout, dialog]);
+  const value = useMemo(() => ({ user, isGuest, login, signup, guest, logout, dialog, openAuth: (mode = 'login') => setDialog(mode), closeAuth: () => setDialog(null) }), [user, isGuest, login, signup, guest, logout, dialog]);
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }
 

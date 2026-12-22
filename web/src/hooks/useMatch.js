@@ -86,6 +86,7 @@ export function nextOverFrom(live) {
 
 // ---------- reducer ----------
 const initial = {
+  matchId: null,
   phase: 'loading', // loading | ready | error
   error: null,
   conn: 'connecting', // connecting | live | reconnecting | offline
@@ -107,6 +108,7 @@ const initial = {
 
 function reducer(s, a) {
   switch (a.type) {
+    case 'reset': return { ...initial, matchId: a.matchId };
     case 'cache': return { ...s, ...a.data, phase: 'ready', fromCache: true };
     case 'snapshot': {
       const snap = a.snap;
@@ -163,10 +165,12 @@ export function useMatch(matchId, { onOver, onCaughtUp } = {}) {
   const wsRef = useRef(null);
   const retryRef = useRef(0);
   const timerRef = useRef(null);
-  const stoppedRef = useRef(false);
   const cbRef = useRef({ onOver, onCaughtUp });
   cbRef.current = { onOver, onCaughtUp };
-  lastSeqRef.current = state.lastSeq;
+  // Right after a switch the state still belongs to the previous match: never show or reuse it.
+  const own = state.matchId === matchId;
+  const view = own ? state : initial;
+  lastSeqRef.current = view.lastSeq;
 
   const refreshScorecard = useCallback(async () => {
     try {
@@ -176,8 +180,11 @@ export function useMatch(matchId, { onOver, onCaughtUp } = {}) {
   }, [matchId]);
 
   useEffect(() => {
-    stoppedRef.current = false;
     if (!matchId) return undefined; // no match wanted (e.g. live-data mode): stay disconnected
+    let stopped = false; // belongs to this match only, so an old socket can never reconnect
+    dispatch({ type: 'reset', matchId });
+    lastSeqRef.current = null;
+    retryRef.current = 0;
     // 1. cached paint
     try {
       const cached = JSON.parse(localStorage.getItem(cacheKey(matchId)));
@@ -188,13 +195,14 @@ export function useMatch(matchId, { onOver, onCaughtUp } = {}) {
     let replayCount = 0;
 
     const connect = () => {
-      if (stoppedRef.current) return;
+      if (stopped) return;
       dispatch({ type: 'conn', conn: retryRef.current ? 'reconnecting' : 'connecting' });
       const ws = new WebSocket(wsUrl(matchId, lastSeqRef.current));
       wsRef.current = ws;
       replaying = lastSeqRef.current !== null;
       replayCount = 0;
       ws.onmessage = (ev) => {
+        if (stopped) return;
         let m; try { m = JSON.parse(ev.data); } catch { return; }
         switch (m.type) {
           case 'ball':
@@ -221,7 +229,7 @@ export function useMatch(matchId, { onOver, onCaughtUp } = {}) {
         }
       };
       ws.onclose = () => {
-        if (stoppedRef.current) return;
+        if (stopped) return;
         const attempt = ++retryRef.current;
         dispatch({ type: 'conn', conn: navigator.onLine ? 'reconnecting' : 'offline' });
         const delay = Math.min(8000, 400 * 2 ** Math.min(attempt, 5)) * (0.6 + Math.random() * 0.8);
@@ -238,12 +246,13 @@ export function useMatch(matchId, { onOver, onCaughtUp } = {}) {
           api(`/matches/${matchId}/chat`).catch(() => ({ messages: [] })),
           api(`/matches/${matchId}/leaderboard`).catch(() => ({ leaderboard: [] })),
         ]);
-        if (stoppedRef.current) return;
+        if (stopped) return;
         dispatch({ type: 'snapshot', snap });
         lastSeqRef.current = snap.lastSeq;
         dispatch({ type: 'chatHistory', messages: chat.messages });
         dispatch({ type: 'leaderboard', leaderboard: lb.leaderboard });
       } catch (e) {
+        if (stopped) return;
         dispatch({ type: 'error', error: e.message || 'Could not load the match' });
       }
       connect();
@@ -257,7 +266,7 @@ export function useMatch(matchId, { onOver, onCaughtUp } = {}) {
     const ping = setInterval(() => { if (wsRef.current?.readyState === 1) wsRef.current.send(JSON.stringify({ type: 'ping', t: Date.now() })); }, 20_000);
 
     return () => {
-      stoppedRef.current = true;
+      stopped = true;
       clearTimeout(timerRef.current);
       clearInterval(ping);
       window.removeEventListener('online', online);
@@ -268,7 +277,7 @@ export function useMatch(matchId, { onOver, onCaughtUp } = {}) {
 
   // Persist a compact snapshot for offline use (throttled by seq changes).
   useEffect(() => {
-    if (!matchId || state.phase !== 'ready' || state.fromCache || !state.live) return;
+    if (!matchId || !own || state.phase !== 'ready' || state.fromCache || !state.live) return;
     const t = setTimeout(() => {
       try {
         localStorage.setItem(cacheKey(matchId), JSON.stringify({
@@ -279,5 +288,5 @@ export function useMatch(matchId, { onOver, onCaughtUp } = {}) {
     return () => clearTimeout(t);
   }, [state.lastSeq, state.phase, state.fromCache, matchId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { ...state, refreshScorecard, dispatch };
+  return { ...view, refreshScorecard, dispatch };
 }

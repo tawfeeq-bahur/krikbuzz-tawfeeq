@@ -4,6 +4,8 @@ import { ChevronRight, Info, Database, Clock, ShieldAlert, RotateCw, WifiOff, Ca
 import { Link } from '../router.jsx';
 import { StatusPill, TeamLogo, Slot } from './ui.jsx';
 import { winEstimate, projectedTotal, oversText } from '../lib/match.js';
+import { teamColors } from '../lib/teamColor.js';
+import { LeagueMark } from './crest.jsx';
 import { ago, fmtDay, fmtClock, minsSince } from '../lib/format.js';
 
 export const scoreOf = (s) => (s ? `${s.runs ?? '-'}${s.wickets !== null && s.wickets !== undefined && s.wickets < 10 ? `/${s.wickets}` : ''}` : '');
@@ -130,44 +132,175 @@ export function Crease({ v }) {
  * Everything sits on one surface, separated by hairlines, never nested cards.
  */
 function FaceOff({ v }) {
+  const cols = teamColors(v.teams);
+  const live = v.state === 'live' && v.batIdx >= 0;
   const side = (t, i) => {
     const sc = t.innings.length > 1 ? t.innings.map(scoreOf).join(' & ') : t.score ? scoreOf(t.score) : null;
     const ov = t.innings.length <= 1 && t.score?.overs !== null && t.score?.overs !== undefined ? t.score.overs : null;
-    return { sc, ov, bat: v.state === 'live' && v.batIdx === i };
+    return { sc, ov, bat: live && v.batIdx === i, bowl: live && v.batIdx !== i };
   };
-  const a = side(v.teams[0], 0); const b = side(v.teams[1], 1);
-  const Team = ({ t, s }) => (
-    <div className={`fo__team ${s.bat ? 'is-bat' : ''}`}>
-      <TeamLogo team={t} size={76} />
-      <b>{t.short || t.name}</b>
-      <small>{t.name}</small>
-    </div>
-  );
-  const Score = ({ s }) => (s.sc
-    ? <span className={`fo__s ${v.state === 'live' && !s.bat ? 'is-dim' : ''}`}><b>{s.sc}</b>{s.ov !== null && <small>({s.ov} ov)</small>}</span>
-    : <span className="fo__s is-dim"><b>-</b><small>{v.state === 'upcoming' ? '' : 'Yet to bat'}</small></span>);
+  const Panel = ({ t, i }) => {
+    const s = side(t, i);
+    return (
+      <div className={`fo__team ${s.bat ? 'is-bat' : ''} ${s.bowl ? 'is-bowl' : ''}`} style={{ '--tc': cols[i] }}>
+        <div className="fo__id">
+          <TeamLogo team={t} size={56} />
+          <span className="fo__name"><b>{t.short || t.name}</b><small>{t.name}</small></span>
+        </div>
+        {s.sc
+          ? <span className="fo__s"><b className="num">{s.sc}</b>{s.ov !== null && <small className="num">{s.ov} ov</small>}</span>
+          : <span className="fo__s fo__s--none"><b>-</b><small>{v.state === 'upcoming' ? '' : 'Yet to bat'}</small></span>}
+        {live && <span className={`rolechip rolechip--${s.bat ? 'bat' : 'bowl'}`}><i aria-hidden="true" />{s.bat ? 'Batting' : 'Bowling'}</span>}
+      </div>
+    );
+  };
   return (
     <div className="fo">
-      <Team t={v.teams[0]} s={a} />
-      <div className="fo__mid">
-        {v.state === 'upcoming' && !a.sc && !b.sc ? <span className="fo__v">v</span> : <><Score s={a} /><i className="fo__rule" aria-hidden="true" /><Score s={b} /></>}
-      </div>
-      <Team t={v.teams[1]} s={b} />
+      <Panel t={v.teams[0]} i={0} />
+      <span className="fo__v" aria-hidden="true">v</span>
+      <Panel t={v.teams[1]} i={1} />
     </div>
   );
 }
 
+/** Centre of the hero: the chase as a bar toward the target, or the plain state of play. */
+function HeroStatus({ v, status }) {
+  const cols = teamColors(v.teams);
+  if (v.state === 'live' && v.target && v.limitBalls && v.runs !== null && v.batIdx >= 0) {
+    const need = Math.max(0, v.target - v.runs);
+    const left = Math.max(0, v.limitBalls - v.balls);
+    const pct = Math.min(100, (v.runs / v.target) * 100);
+    const bat = v.teams[v.batIdx];
+    return (
+      <div className="chase-strip" style={{ '--tc': cols[v.batIdx] }}>
+        <p className="chase-strip__txt"><b className="num">{bat.short || bat.name} need {need}</b> from <b className="num">{left}</b> ball{left === 1 ? '' : 's'}</p>
+        <div className="chase-strip__bar" role="img" aria-label={`${v.runs} of ${v.target}`}>
+          <span style={{ width: `${pct}%` }} />
+        </div>
+        <div className="chase-strip__ends num"><span>{v.runs}</span><span>Target {v.target}</span></div>
+      </div>
+    );
+  }
+  if (v.state === 'live' && v.batIdx >= 0 && v.limitBalls) {
+    // First innings: same strip as the chase, so the hero never changes height. Overs used out of the limit.
+    const bat = v.teams[v.batIdx];
+    const pct = Math.min(100, (v.balls / v.limitBalls) * 100);
+    return (
+      <div className="chase-strip" style={{ '--tc': cols[v.batIdx] }}>
+        <p className="chase-strip__txt"><b className="num">{bat.short || bat.name} batting</b> <span className="num">{oversText(v.balls)} of {v.limitBalls / 6} overs</span></p>
+        <div className="chase-strip__bar" role="img" aria-label={`${oversText(v.balls)} of ${v.limitBalls / 6} overs`}><span style={{ width: `${pct}%` }} /></div>
+        <div className="chase-strip__ends num"><span>0</span><span>{v.limitBalls / 6} overs</span></div>
+      </div>
+    );
+  }
+  if (v.state === 'live' && v.batIdx >= 0) return null;
+  return <p className={`score__status ${v.state === 'result' ? 'is-done' : ''}`}>{status}</p>;
+}
+
+
+/** Scoreboard banner, Classic Premium: team | VS | team, then last over and the chase. */
+function Banner({ v }) {
+  const live = v.state === 'live' && v.batIdx >= 0;
+  const balls = v.thisOver || [];
+  const legal = balls.filter((b) => b.extraType !== 'wide' && b.extraType !== 'noball').length;
+  const need = v.target && v.runs !== null ? Math.max(0, v.target - v.runs) : null;
+  const left = v.limitBalls ? Math.max(0, v.limitBalls - v.balls) : null;
+  const proj = live && !v.target ? projectedTotal(v) : null;
+  const team = (t, i) => {
+    const sc = t.innings.length > 1 ? t.innings.map(scoreOf).join(' & ') : t.score ? scoreOf(t.score) : null;
+    const ov = t.innings.length <= 1 && t.score?.overs !== null && t.score?.overs !== undefined ? t.score.overs : null;
+    const bat = live && v.batIdx === i;
+    return (
+      <div className={`bn__team bn__team--${i ? 'r' : 'l'} ${bat ? 'is-bat' : ''}`}>
+        <TeamLogo team={t} size={72} />
+        <div className="bn__txt">
+          <b className="bn__code" title={t.name}>{t.short || t.name}{bat && <i className="bn__on" role="img" aria-label="batting" />}</b>
+          {sc ? <span className="bn__score num">{sc}</span> : <span className="bn__score bn__score--none">{v.state === 'upcoming' ? 'Yet to start' : 'Yet to bat'}</span>}
+          {sc && ov !== null ? <small className="num">{ov} Overs</small> : null}
+        </div>
+      </div>
+    );
+  };
+  return (
+    <div className="bn">
+      {team(v.teams[0], 0)}
+      <span className="bn__vs" aria-hidden="true">VS</span>
+      {team(v.teams[1], 1)}
+      {live && (
+        <div className="bn__foot">
+          {balls.length ? (
+            <div className="bn__last">
+              <span>{legal >= 6 ? 'Last Over:' : 'This Over:'}</span>
+              <div className="bn__balls" aria-label={`Over ${balls[0].over + 1}: ${balls.map((b) => b.label || b.totalRuns).join(', ')}`}>
+                {balls.map((b) => <Slot key={b.seq} ball={b} />)}
+                {Array.from({ length: Math.max(0, 6 - legal) }, (_, i) => <Slot key={`e${i}`} />)}
+              </div>
+            </div>
+          ) : v.crr != null ? (
+            <div className="bn__last"><span>Run rate:</span><b className="num">{v.crr.toFixed(2)}</b></div>
+          ) : <span />}
+          <div className="bn__need num">
+            {v.target && need !== null ? <><span>Target: <b>{v.target}</b></span><i aria-hidden="true" /><span>Required: <b>{need} from {left} ball{left === 1 ? '' : 's'}</b></span></>
+              : <>{v.limitBalls ? <span>Overs: <b>{oversText(v.balls)}/{v.limitBalls / 6}</b></span> : null}{proj ? <><i aria-hidden="true" /><span>Projected: <b>{proj}</b></span></> : null}</>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One quiet line under the banner: who is in, who is bowling. */
+function CreaseLine({ v }) {
+  if (!v || v.state !== 'live' || (!v.batters?.length && !v.bowler)) return null;
+  return (
+    <div className="hc__crease">
+      <span className="hc__bat">
+        {(v.batters || []).map((b) => (
+          <span key={b.name} className={b.striker ? 'is-on' : ''}>{b.name}{b.striker ? '*' : ''} <b className="num">{b.runs ?? 0}<small>{b.balls !== null && b.balls !== undefined ? ` (${b.balls})` : ''}</small></b></span>
+        ))}
+      </span>
+      {v.bowler && (
+        <span className="hc__bowl">
+          <small>{v.bowler.label === 'Best bowler' ? 'Best bowler' : 'Bowling'}</small>{v.bowler.name} <b className="num">{v.bowler.wickets ?? 0}-{v.bowler.runs ?? 0}<small> ({v.bowler.overs ?? 0})</small></b>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** The Home hero: LIVE | league | match number, then the banner. */
+function HeroCard({ v, fresh, children }) {
+  const status = v.state === 'upcoming' ? `Starts ${fmtDay(v.startsAt)}, ${fmtClock(v.startsAt)}` : (v.status || 'Match over');
+  const league = v.league || v.series || v.name;
+  return (
+    <section className="score score--hero hc" aria-label={`Score: ${v.teams[0].name} v ${v.teams[1].name}`}>
+      <div className="hc__top">
+        <StatusPill state={v.state} />
+        <span className="hc__league">{v.kind === 'demo' && <LeagueMark league={league} size={26} />}<span>{league}</span></span>
+        <span className="hc__no">{v.matchNo ? `Match ${v.matchNo}` : v.format || ''}{v.kind !== 'demo' && <ConnChip fresh={fresh} />}</span>
+      </div>
+      <Banner v={v} />
+      {v.state !== 'live' && <p className={`score__status ${v.state === 'result' ? 'is-done' : ''}`}>{status}</p>}
+      <CreaseLine v={v} />
+      {children}
+    </section>
+  );
+}
+
 /** Broadcast-style strip: who is batting, this over, who is bowling. Small, like a TV score bug. */
-export function Broadcast({ v }) {
+export function Broadcast({ v, slim }) {
   if (!v || v.state !== 'live') return null;
   const est = winEstimate(v);
   const balls = v.thisOver || [];
   const legal = balls.filter((b) => b.extraType !== 'wide' && b.extraType !== 'noball').length;
   const bat = v.batIdx >= 0 ? v.teams[v.batIdx] : null;
+  const fld = v.batIdx >= 0 ? v.teams[1 - v.batIdx] : null;
+  const cols = teamColors(v.teams);
   return (
     <div className="bc">
       {(v.batters.length || v.bowler || balls.length) ? <div className="bc__bar">
-        <div className="bc__bat">
+        <div className="bc__bat" style={{ '--tc': cols[v.batIdx] }}>
+          {bat && <span className="bc__who"><i aria-hidden="true" />{bat.short || bat.name} batting</span>}
           {v.batters.length ? v.batters.map((b) => (
             <div key={b.name} className={`bc__p ${b.striker ? 'is-on' : ''}`}>
               <span className="bc__name">{b.name}{b.striker ? <i className="bc__bat-ic" aria-label="on strike" /> : null}</span>
@@ -175,7 +308,7 @@ export function Broadcast({ v }) {
             </div>
           )) : <div className="bc__p"><span className="bc__name muted">Batters not in the data yet</span></div>}
         </div>
-        <div className="bc__mid">
+        {!slim && <div className="bc__mid">
           {balls.length ? (
             <div className="bc__over" aria-label={`This over: ${balls.map((b) => b.label || b.totalRuns).join(', ')}`}>
               {balls.map((b) => <Slot key={b.seq} ball={b} />)}
@@ -184,28 +317,29 @@ export function Broadcast({ v }) {
           ) : (
             <div className="bc__team"><b>{bat?.short || ''}</b><span className="num">{v.runs ?? '-'}/{v.wickets ?? 0}</span><small className="num">{v.overs ? `${v.overs} ov` : ''}</small></div>
           )}
-        </div>
-        <div className="bc__bowl">
+        </div>}
+        <div className="bc__bowl" style={{ '--tc': cols[1 - v.batIdx] }}>
+          {fld && <span className="bc__who bc__who--bowl"><i aria-hidden="true" />{fld.short || fld.name} bowling</span>}
           {v.bowler ? (
             <div className="bc__p">
-              <span className="bc__name"><small>{v.bowler.label === 'Bowling' ? 'Bowling' : v.bowler.label}</small>{v.bowler.name}</span>
+              <span className="bc__name">{v.bowler.label === 'Best bowler' ? <small>Best bowler</small> : null}{v.bowler.name}</span>
               <b className="num">{v.bowler.wickets ?? 0}-{v.bowler.runs ?? 0}<small> ({v.bowler.overs ?? 0})</small></b>
             </div>
           ) : <div className="bc__p"><span className="bc__name muted">Bowler not in the data yet</span></div>}
         </div>
       </div> : null}
-      <div className="bc__chips">
+      {!slim && <div className="bc__chips">
         {v.crr !== null && <span className="bc__chip">Run rate <b className="num">{v.crr.toFixed(2)}</b></span>}
         {v.rrr ? <span className="bc__chip">Required <b className="num">{v.rrr.toFixed(2)}</b></span> : null}
         {v.limitBalls ? <span className="bc__chip">Overs <b className="num">{oversText(v.balls)}/{v.limitBalls / 6}</b></span> : null}
-        {est && <span className="bc__chip" title={`Run-rate model, not AI: ${est.basis}`}>Win estimate <b className="num">{est.team.short || est.team.name} {est.pct}%</b></span>}
-      </div>
+      </div>}
     </div>
   );
 }
 
 export function ScoreCard({ v, fresh, detail = true, to, children, extra, variant }) {
   if (!v) return null;
+  if (variant === 'hero' && !to) return <HeroCard v={v} fresh={fresh}>{children}</HeroCard>;
   const status = v.state === 'live'
     ? (v.target && v.line ? v.line : v.batIdx >= 0 ? `${v.teams[v.batIdx].name} batting` : 'In progress')
     : v.state === 'upcoming' ? `Starts ${fmtDay(v.startsAt)}, ${fmtClock(v.startsAt)}` : (v.status || 'Match over');
@@ -221,18 +355,22 @@ export function ScoreCard({ v, fresh, detail = true, to, children, extra, varian
         {v.kind === 'demo' && <span className="pill pill--sim">Simulated</span>}
         <ConnChip fresh={fresh} />
       </div>
-      {variant === 'hero' ? <FaceOff v={v} /> : (
+      {variant === 'hero' ? <Banner v={v} /> : (
         <div className="score__rows">
           <TeamLine t={v.teams[0]} v={v} i={0} />
           <TeamLine t={v.teams[1]} v={v} i={1} />
         </div>
       )}
-      <div style={variant === 'hero' ? { display: 'flex', flexDirection: 'column', alignItems: 'center' } : undefined}>
-        <p className={`score__status ${v.state === 'result' ? 'is-done' : ''}`}>{status}</p>
-        {(v.venue || v.series) && <p className="score__venue">{v.venue || v.series}</p>}
-      </div>
+      {variant === 'hero' ? (
+        v.state === 'live' ? null : <p className={`score__status ${v.state === 'result' ? 'is-done' : ''}`}>{status}</p>
+      ) : (
+        <div>
+          <p className={`score__status ${v.state === 'result' ? 'is-done' : ''}`}>{status}</p>
+          {(v.venue || v.series) && <p className="score__venue">{v.venue || v.series}</p>}
+        </div>
+      )}
       {extra}
-      {variant === 'hero' ? <Broadcast v={v} /> : <>
+      {variant === 'hero' ? <Broadcast v={v} slim /> : <>
         {track ? <><div className="score__div" /><OverTrack v={v} /></> : null}
         {hasData ? <><div className="score__div" /><Rates v={v} /><Estimate v={v} /></> : null}
         {crease ? <><div className="score__div" /><Crease v={v} /></> : null}

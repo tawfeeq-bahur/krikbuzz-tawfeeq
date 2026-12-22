@@ -24,7 +24,7 @@ export default function Admin({ m, real }) {
 
   async function act(body, msg) {
     setBusy(true);
-    try { await api('/matches/demo/simulate', { method: 'POST', body }); if (msg) toast(msg, 'ok'); } catch (e) { toast(e.message, 'err'); } finally { setBusy(false); }
+    try { await api(`/matches/${m.match?.id || 'demo'}/simulate`, { method: 'POST', body }); if (msg) toast(msg, 'ok'); } catch (e) { toast(e.message, 'err'); } finally { setBusy(false); }
   }
   const v = demoView(m);
   const matches = real.data?.matches || [];

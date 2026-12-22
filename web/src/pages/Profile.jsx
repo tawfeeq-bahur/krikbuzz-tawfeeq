@@ -1,3 +1,4 @@
+import { useMode } from '../hooks/useMode.jsx';
 import { useEffect, useState } from 'react';
 import { Trophy, Target, Crosshair, Flame, Medal, Award, Star, User, Lock, X, Hash, CalendarDays, Settings as Gear } from 'lucide-react';
 import { api } from '../api.js';
@@ -19,6 +20,7 @@ function Strip({ items }) {
 
 export default function Profile() {
   const { user, openAuth } = useAuth();
+  const { demoId } = useMode();
   const { prefs, toggleFollow } = usePrefs();
   const [s, setS] = useState(null);
   const [err, setErr] = useState('');
@@ -26,9 +28,9 @@ export default function Profile() {
   const [tab, setTab] = useState('overview');
   useEffect(() => {
     if (!user) return;
-    api('/me/stats').then(setS).catch((e) => setErr(e.message));
+    api(`/me/stats?match=${demoId}`).then(setS).catch((e) => setErr(e.message));
     api('/real/picks/me').then(setPicks).catch(() => {});
-  }, [user]);
+  }, [user, demoId]);
 
   if (!user) {
     return (

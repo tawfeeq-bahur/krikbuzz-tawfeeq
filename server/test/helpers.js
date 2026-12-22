@@ -25,6 +25,8 @@ export async function startServer({ fresh = true, ...overrides } = {}) {
     adminPassword: 'admin-pass-123',
     ballIntervalMs: 100,
     simSeed: 'tests',
+    demoMatches: 1,
+    sampleFans: 0,
     ...overrides,
   });
   cfg.llm = { ...cfg.llm, apiKey: '', baseUrl: '', model: '' };

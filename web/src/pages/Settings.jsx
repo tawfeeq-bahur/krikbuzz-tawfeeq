@@ -1,3 +1,4 @@
+import { useMode } from '../hooks/useMode.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronRight, Star, X } from 'lucide-react';
 import { api } from '../api.js';
@@ -39,7 +40,7 @@ export default function Settings({ mode, onSwitchMode }) {
   const { user, openAuth, logout } = useAuth();
   const { prefs, setNotify, setReduceMotion, toggleFollow } = usePrefs();
   const toast = useToast();
-  const push = usePush('demo');
+  const push = usePush(useMode().demoId);
 
   async function onPush() {
     try { const r = await push.toggle(); toast(r === 'on' ? 'Wicket alerts turned on' : 'Wicket alerts turned off', 'ok'); } catch (e) { toast(e.message || "Alerts couldn't be changed", 'err'); }

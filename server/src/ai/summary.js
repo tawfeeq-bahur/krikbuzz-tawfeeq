@@ -25,12 +25,12 @@ Reply ONLY with JSON: {"headline": "<one sentence>", "highlights": ["<sentence>"
 Exactly 3 highlights. Every number you write must appear in the facts. No outside knowledge.`;
 
 export function createSummariser({ llm, log = console }) {
-  return async function summarise(inn, result) {
+  return async function summarise(inn, result, { useAi = true } = {}) {
     const base = deterministicSummary(inn, result);
     const facts = { innings: inn, result };
     // Over numbers are shown 1-based to fans, so allow those too.
     const extra = inn.runsPerOver.map((_, i) => i + 1);
-    const reply = await llm.chat({ system: SYSTEM, user: JSON.stringify(facts), maxTokens: 260, temperature: 0.5, priority: 'high', timeoutMs: 10_000 });
+    const reply = useAi && await llm.chat({ system: SYSTEM, user: JSON.stringify(facts), maxTokens: 260, temperature: 0.5, priority: 'high', timeoutMs: 10_000 });
     const p = parseJsonReply(reply);
     if (p && typeof p.headline === 'string' && Array.isArray(p.highlights) && p.highlights.length >= 3) {
       const ai = { headline: p.headline, highlights: p.highlights.slice(0, 3).map(String) };

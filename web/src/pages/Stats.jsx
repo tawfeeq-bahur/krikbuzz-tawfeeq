@@ -1,3 +1,4 @@
+import { useMode } from '../hooks/useMode.jsx';
 import { useEffect, useState } from 'react';
 import { Trophy, Target, Hash, Flame, LineChart } from 'lucide-react';
 import { api } from '../api.js';
@@ -11,14 +12,15 @@ function Tile({ icon: Icon, value, label }) {
 
 export default function Stats({ mode }) {
   const { user, openAuth } = useAuth();
+  const { demoId } = useMode();
   const [s, setS] = useState(null);
   const [picks, setPicks] = useState(null);
   const [err, setErr] = useState('');
   useEffect(() => {
     if (!user) return;
-    api('/me/stats').then(setS).catch((e) => setErr(e.message));
+    api(`/me/stats?match=${demoId}`).then(setS).catch((e) => setErr(e.message));
     api('/real/picks/me').then(setPicks).catch(() => {});
-  }, [user]);
+  }, [user, demoId]);
 
   if (!user) {
     return (

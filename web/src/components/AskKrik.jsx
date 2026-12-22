@@ -62,7 +62,7 @@ export function AskPanel({ v, page, autoFocus = false, seed = null }) {
     setBusy(true);
     try {
       const r = v.kind === 'demo'
-        ? await api('/matches/demo/ask', { method: 'POST', body: { question } })
+        ? await api(`/matches/${v.id}/ask`, { method: 'POST', body: { question } })
         : await api(`/real/${encodeURIComponent(v.id)}/ask`, { method: 'POST', body: { question } });
       const asOf = r.asOf?.overs ? `${r.asOf.overs} overs` : v.asOf;
       setItems((xs) => xs.map((x, i) => (i === xs.length - 1 ? { ...x, a: r.answer, source: r.source, asOf } : x)));
@@ -172,7 +172,7 @@ export function AskFab({ v, page, mode }) {
               <button type="button" className="iconbtn" onClick={() => setOpen(false)} aria-label="Close"><X size={20} aria-hidden="true" /></button>
             </div>
             <div className="sheet__body stack">
-              <MatchSwitch v={v} to={mode === 'demo' ? '/scorecard' : '/matches'} />
+              <MatchSwitch v={v} to="/matches" />
               <AskPanel v={v} page={page} autoFocus />
             </div>
           </div>

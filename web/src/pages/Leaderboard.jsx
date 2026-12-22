@@ -28,7 +28,7 @@ function Podium({ rows, isMe }) {
   );
 }
 
-export default function Leaderboard({ overTick, mode, query }) {
+export default function Leaderboard({ overTick, mode, query, demoId = 'demo' }) {
   const { user, openAuth } = useAuth();
   const [scope, setScope] = useState(mode === 'live' || query?.get('board') === 'picks' ? 'picks' : 'season');
   const [data, setData] = useState(null);
@@ -36,11 +36,11 @@ export default function Leaderboard({ overTick, mode, query }) {
   useEffect(() => {
     let off = false;
     setData(null);
-    api(scope === 'picks' ? '/real/picks/board' : `/matches/demo/leaderboard?limit=50${scope === 'match' ? '&scope=match' : ''}`)
+    api(scope === 'picks' ? '/real/picks/board' : `/matches/${demoId}/leaderboard?limit=50${scope === 'match' ? '&scope=match' : ''}`)
       .then((d) => { if (!off) { setData(d); setErr(''); } })
       .catch((e) => !off && setErr(e.message));
     return () => { off = true; };
-  }, [scope, overTick, user?.id]);
+  }, [scope, overTick, user?.id, demoId]);
 
   const picks = scope === 'picks';
   const rows = data?.leaderboard || [];
@@ -64,7 +64,7 @@ export default function Leaderboard({ overTick, mode, query }) {
                 {rows.map((r) => (
                   <tr key={r.userId} className={isMe(r) ? 'is-crease' : ''}>
                     <td className="n"><span className={`rank ${r.rank <= 3 ? 'rank--top' : ''}`}>{r.rank}</span></td>
-                    <td><span className="tbl__who"><Avatar name={r.name} /><b>{isMe(r) ? `${r.name} (you)` : r.name}</b></span></td>
+                    <td><span className="tbl__who"><Avatar name={r.name} /><b>{isMe(r) ? `${r.name} (you)` : r.name}</b>{r.sample && <span className="tag-sample" title="A sample fan the simulator plays as">Sample</span>}</span></td>
                     <td className="n">{r.points.toLocaleString()}</td>
                     <td>{acc(r, picks)}%</td>
                     <td className="hide-sm">{picks ? r.picks : r.predictions}</td>
@@ -93,7 +93,9 @@ export default function Leaderboard({ overTick, mode, query }) {
           ))}
         </div>
       </Section>
-      {!user && <button type="button" className="btn btn--primary btn--block" onClick={() => openAuth('signup')}>Create an account to compete</button>}
+      {!user && (mode === 'demo'
+        ? <button type="button" className="btn btn--primary btn--block" onClick={() => window.dispatchEvent(new Event('kb:askname'))}>Add your name to compete</button>
+        : <button type="button" className="btn btn--primary btn--block" onClick={() => openAuth('signup')}>Create an account to compete</button>)}
     </div>
   );
 }

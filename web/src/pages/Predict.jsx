@@ -67,6 +67,7 @@ function Board({ rows, user, to, unit = 'pts' }) {
 function DemoPredict({ m, v, overTick }) {
   const { user, openAuth } = useAuth();
   const toast = useToast();
+  const id = m.match?.id || 'demo';
   const target = useMemo(() => nextOverFrom(m.live), [m.live]);
   const [mine, setMine] = useState({ predictions: [], me: null });
   const [stats, setStats] = useState(null);
@@ -77,11 +78,11 @@ function DemoPredict({ m, v, overTick }) {
 
   const loadMine = useCallback(async () => {
     if (!user) { setMine({ predictions: [], me: null }); setStats(null); return; }
-    try { setMine(await api('/matches/demo/predictions/me')); } catch { /* keep last */ }
-    try { setStats(await api('/me/stats')); } catch { /* keep last */ }
-  }, [user]);
+    try { setMine(await api(`/matches/${id}/predictions/me`)); } catch { /* keep last */ }
+    try { setStats(await api(`/me/stats?match=${id}`)); } catch { /* keep last */ }
+  }, [user, id]);
   useEffect(() => { loadMine(); }, [loadMine, overTick]);
-  useEffect(() => { setPick(null); setCounts(null); if (!target) return; api('/matches/demo/predictions/open').then((r) => { if (keyOf(r) === tKey) setCounts(r.counts); }).catch(() => {}); }, [tKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPick(null); setCounts(null); if (!target) return; api(`/matches/${id}/predictions/open`).then((r) => { if (keyOf(r) === tKey) setCounts(r.counts); }).catch(() => {}); }, [tKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (m.poll?.counts && target && keyOf(m.poll) === tKey) setCounts(m.poll.counts); }, [m.poll, tKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const existing = mine.predictions.find((p) => target && keyOf(p) === tKey);
@@ -97,7 +98,7 @@ function DemoPredict({ m, v, overTick }) {
     if (!pick || existing || !target) return;
     setBusy(true);
     try {
-      const r = await api('/matches/demo/predictions', { method: 'POST', body: { innings: target.innings, over: target.over, bucket: pick } });
+      const r = await api(`/matches/${id}/predictions`, { method: 'POST', body: { innings: target.innings, over: target.over, bucket: pick } });
       setCounts(r.counts);
       toast(`Locked in ${pick} for over ${target.over + 1}`, 'ok');
       loadMine();
@@ -274,8 +275,8 @@ export default function Predict({ mode, v, views, m, overTick, openMatch }) {
   return (
     <div className="page">
       <PageHeader title="Predict" sub={mode === 'demo' ? 'Call the runs in each over' : 'Pick the winner of each match'} />
-      <MatchSwitch v={v} to={mode === 'demo' ? '/scorecard' : '/matches'} />
-      {mode === 'demo' ? <DemoPredict m={m} v={v} overTick={overTick} /> : <LivePredict v={v} views={views} openMatch={openMatch} />}
+      <MatchSwitch v={v} to="/matches" />
+      {mode === 'demo' ? <DemoPredict key={m.match?.id} m={m} v={v} overTick={overTick} /> : <LivePredict v={v} views={views} openMatch={openMatch} />}
     </div>
   );
 }

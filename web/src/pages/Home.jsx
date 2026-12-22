@@ -1,14 +1,12 @@
 import { ChevronRight, Bell, BellRing, Globe2, Trophy, Radio, ArrowLeftRight, BarChart3 } from 'lucide-react';
-import { useAuth } from '../hooks/useAuth.jsx';
 import { usePrefs } from '../hooks/usePrefs.jsx';
 import { Link, navigate } from '../router.jsx';
 import { Section, TextLink, TeamLogo, Empty, Avatar, useToast } from '../components/ui.jsx';
 import { ScoreCard, MatchRow } from '../components/match.jsx';
 import { fmtDay, fmtClock } from '../lib/format.js';
 import { demoInnings, realInnings } from '../lib/innings.js';
-import { Manhattan, Worm, TopScorers, RunSources, BowlingFigures, ChaseCard, ProjectedScore, InningsCompare, Partnerships, Dismissals } from '../components/charts.jsx';
-
-const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+import { VizCard, Manhattan, Worm, RunSources, ChaseCard, ProjectedScore, InningsSides, Partnerships, Dismissals, SERIES } from '../components/charts.jsx';
+import { teamColors, inningsColor } from '../lib/teamColor.js';
 
 function Upcoming({ views, openMatch, configured }) {
   const { isWatching, toggleWatch } = usePrefs();
@@ -38,35 +36,50 @@ function Upcoming({ views, openMatch, configured }) {
   );
 }
 
-export default function Home({ mode, v, views, m, real, detail, fresh, openMatch, onSwitchMode, teamName }) {
-  const { user } = useAuth();
-  const first = user?.name?.split(/\s+/)[0];
-  const others = views.filter((x) => x.state === 'live' && x.id !== v?.id).slice(0, 3);
+export default function Home({ mode, v, views, demoViews, m, real, detail, fresh, openMatch, openDemo, onSwitchMode, teamName }) {
+  const others = (mode === 'demo' ? demoViews : views).filter((x) => x.state === 'live' && x.id !== v?.id).slice(0, mode === 'demo' ? 6 : 3);
   const innings = !v ? [] : mode === 'demo' ? demoInnings(v.card, teamName) : realInnings(detail?.data?.scorecard, v.teams);
   const cur = innings[innings.length - 1];
   const prev = innings.length > 1 ? innings[innings.length - 2] : null;
   const reason = detail?.data?.reason;
   const maxOvers = v?.limitBalls ? v.limitBalls / 6 : null;
-  const charts = !v ? null : (
-    <Section title="Match analysis" note={mode === 'demo' ? 'Drawn from the ball-by-ball scorecard. Hover or tap for exact numbers.' : 'From the official CricketData.org scorecard. The free feed has no ball-by-ball data, so there is no worm or Manhattan for real matches.'}>
-      {innings.length ? (
-        <div className="vizgrid vizgrid--3">
-          {mode === 'demo' && <Worm innings={innings} maxOvers={maxOvers} target={v.target} />}
-          {mode === 'demo' && <Manhattan innings={innings} maxOvers={maxOvers} />}
-          <TopScorers inn={cur} limit={5} />
-          <BowlingFigures inn={cur} limit={5} />
-          {mode === 'demo' && <Partnerships inn={cur} />}
+  const cols = v ? teamColors(v.teams) : [SERIES[0], SERIES[1]];
+  const innCols = innings.map((inn, i) => inningsColor(inn, v?.teams || [], cols, SERIES[i % 2]));
+  const otherTeam = (inn) => (v?.teams || []).find((t) => (t.short || t.name) !== inn.short && t.name !== inn.team);
+  const otherCol = (inn) => { const i = (v?.teams || []).findIndex((t) => (t.short || t.name) !== inn.short && t.name !== inn.team); return i >= 0 ? cols[i] : SERIES[1]; };
+  const sides = (inn, idx, label) => inn && (
+    <InningsSides key={inn.key} inn={inn} label={label} batTeam={inn.short} bowlTeam={otherTeam(inn)?.short || otherTeam(inn)?.name || 'Fielding side'} batColor={innCols[idx]} bowlColor={otherCol(inn)} />
+  );
+  const hasWorm = mode === 'demo';
+  const sideCharts = !v ? null : (
+    <div className="topgrid__side">
+      {v.state === 'live' && v.runs !== null ? (v.target ? <ChaseCard v={v} colors={cols} /> : <ProjectedScore v={v} colors={cols} />) : <VizCard title={v.target ? 'Chase' : 'Projected total'} sub={v.state === 'upcoming' ? 'Starts with the first ball' : 'Match over'}><p className="viz__empty">-</p></VizCard>}
+      {hasWorm && <Worm innings={innings} maxOvers={maxOvers} target={v.target} colors={innCols} />}
+    </div>
+  );
+  // One innings card: the one being played. If it has not started yet, the one before it. Full detail lives in the scorecard.
+  const started = cur && cur.bowling.some((b) => Number(b.overs) > 0);
+  const shownIdx = started || !prev ? innings.length - 1 : innings.length - 2;
+  const shown = innings[shownIdx];
+  const blank = { key: 'blank', short: v?.teams?.[0]?.short || '', team: v?.teams?.[0]?.name, batting: [], bowling: [], total: null };
+  const chartsA = !v ? null : innings.length ? sides(shown, shownIdx, `${shown.short} batting, ${otherTeam(shown)?.short || ''} bowling`) : mode === 'demo' ? sides(blank, 0, 'Batting and bowling') : (
+    <div className="group"><Empty small icon={BarChart3} title={reason === 'quota' ? 'Charts paused until the daily reset' : detail?.loading ? 'Loading the scorecard' : v.state === 'upcoming' ? 'Charts start when play starts' : 'Charts appear with the scorecard'}>
+      {reason === 'quota' ? 'The free key has used its 100 calls for today. Scores still update.' : null}
+    </Empty></div>
+  );
+  const hasOvers = mode === 'demo';
+  const chartsB = !v || !innings.length ? null : (
+    <>
+      <details className="more">
+        <summary>More breakdowns</summary>
+        <div className="vizgrid vizgrid--2">
           <RunSources innings={innings} />
-          {prev && <TopScorers inn={prev} limit={5} />}
-          {prev && <BowlingFigures inn={prev} limit={5} />}
           <Dismissals innings={innings} />
+          {mode === 'demo' && <Partnerships inn={cur} />}
         </div>
-      ) : (
-        <div className="group"><Empty small icon={BarChart3} title={reason === 'quota' ? 'Batting and bowling charts are paused for today' : detail?.loading ? 'Loading the scorecard' : v.state === 'upcoming' ? 'Charts start when play starts' : 'Batting and bowling charts appear with the scorecard'}>
-          {reason === 'quota' ? 'The free CricketData.org key has used its 100 calls for today. Scores above still update; charts return after the daily reset.' : null}
-        </Empty></div>
-      )}
-    </Section>
+      </details>
+      {mode === 'live' && <p className="srcchip">Scorecard only. The free feed has no ball-by-ball.</p>}
+    </>
   );
   const scoreTo = mode === 'demo' ? '/scorecard' : v ? `/scorecard/${encodeURIComponent(v.id)}` : '/matches';
 
@@ -109,16 +122,16 @@ export default function Home({ mode, v, views, m, real, detail, fresh, openMatch
         </Link>
       </Section>
       <Section title="Top fans" action={<TextLink to="/leaderboard">See all</TextLink>}>
-        <div className="group">
+        <div className="group fans">
           {(m.leaderboard || []).slice(0, 3).map((r) => (
             <div key={r.userId} className="row">
               <span className={`rank ${r.rank <= 3 ? 'rank--top' : ''}`}>{r.rank}</span>
               <Avatar name={r.name} />
-              <span className="row__main"><span className="row__title">{r.name}</span></span>
+              <span className="row__main"><span className="row__title">{r.name}{r.sample && <span className="tag-sample">Sample</span>}</span></span>
               <span className="row__end num">{r.points} pts</span>
             </div>
           ))}
-          {!(m.leaderboard || []).length && <Empty small title="No scores yet">Predict an over to get on the board.</Empty>}
+          {!(m.leaderboard || []).length && <Empty small title="No scores yet">Points land when the over ends. Predict one to get on the board.</Empty>}
         </div>
       </Section>
       <div className="group">
@@ -131,27 +144,30 @@ export default function Home({ mode, v, views, m, real, detail, fresh, openMatch
     </>
   );
 
-  const sideViz = !v ? null : v.target ? <ChaseCard v={v} /> : <ProjectedScore v={v} />;
   return (
-    <div className="page">
-      <div className="hello">
-        <div>
-          <h1>{greeting()}{first ? `, ${first}` : ''}</h1>
-          <p>{mode === 'demo' ? 'The simulator bowls a ball every few seconds' : v ? `${v.teams[0].name} v ${v.teams[1].name}` : 'Live scores from around the world'}</p>
+    <div className="page page--match">
+      <h1 className="sr-only">Match centre</h1>
+      {(mode === 'live' || v) && (
+        <div className="mhead">
+          <span>{v ? [v.series, v.venue].filter(Boolean).join(' · ') : 'Live cricket'}</span>
+          <Link to="/matches" className="btn btn--secondary btn--sm"><ArrowLeftRight size={16} aria-hidden="true" />Change match</Link>
         </div>
-        {mode === 'live' && <Link to="/matches" className="btn btn--secondary btn--sm"><ArrowLeftRight size={16} aria-hidden="true" />Change match</Link>}
+      )}
+      <div className="topgrid">
+        <div className="topgrid__main">{main}</div>
+        {sideCharts}
       </div>
-      <div className="hgrid">
-        <div className="hgrid__main">{main}</div>
-        {v && <div className="hgrid__side">{sideViz}<InningsCompare v={v} /></div>}
+      {chartsA}
+      <div className={`rowgrid ${hasOvers ? '' : 'rowgrid--one'}`}>
+        {hasOvers && <Manhattan innings={innings} maxOvers={maxOvers} colors={innCols} />}
+        <div className="rowgrid__side">{side}</div>
       </div>
-      {charts}
-      {mode === 'live' && others.length > 0 && (
-        <Section title="Other live matches" action={<TextLink to="/matches?f=live">See all</TextLink>}>
-          <div className="group mgrid mgrid--3">{others.map((x) => <MatchRow key={x.id} v={x} onOpen={() => openMatch(x.id)} />)}</div>
+      {chartsB}
+      {others.length > 0 && (
+        <Section title="Other live matches" action={<TextLink to={mode === 'demo' ? '/matches' : '/matches?f=live'}>See all</TextLink>}>
+          <div className="group mgrid mgrid--3">{others.map((x) => <MatchRow key={x.id} v={x} onOpen={() => (mode === 'demo' ? openDemo(x.id) : openMatch(x.id))} />)}</div>
         </Section>
       )}
-      <div className="vizgrid vizgrid--2">{side}</div>
     </div>
   );
 }

@@ -42,6 +42,12 @@ export function createStore(db) {
         [b.matchId, b.seq, b.cycle, b.innings, b.over, JSON.stringify(b), b.ts],
       );
     },
+    // The simulator never stops, so only the last few matches of each fixture are kept:
+    // 24 of them would otherwise fill a free database in about a day.
+    async pruneBalls(matchId, beforeCycle) {
+      await db.run('DELETE FROM balls WHERE match_id = ? AND cycle < ?', [matchId, beforeCycle]);
+      await db.run('DELETE FROM summaries WHERE match_id = ? AND cycle < ?', [matchId, beforeCycle]);
+    },
     setCommentary: (matchId, seq, text, source) =>
       db.run('UPDATE balls SET commentary = ?, commentary_source = ? WHERE match_id = ? AND seq = ?', [text, source, matchId, seq]),
     async ballsSince(matchId, since, limit = 5000) {

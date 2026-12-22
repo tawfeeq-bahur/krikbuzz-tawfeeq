@@ -41,7 +41,7 @@ npm run build        # builds the web app into web/dist
 npm start            # API + WebSocket hub + simulator + web app on http://localhost:8080
 ```
 
-Open http://localhost:8080 — the demo match `demo` is already live, one ball every 2.5 s, forever.
+Open http://localhost:8080 — 24 simulated matches are live side by side (`demo`, `d02` … `d24`), each with its own teams, score, chat, predictions and leaderboard. `demo` bowls every 2.5 s; the others at slightly different speeds. Set `DEMO_MATCHES` (1-24) to run fewer. Only the last three games of each are stored, to keep the database small.
 
 Development with hot reload: `npm run dev:server` and `npm run dev:web` (Vite on :5173 proxies `/api` and `/ws`).
 

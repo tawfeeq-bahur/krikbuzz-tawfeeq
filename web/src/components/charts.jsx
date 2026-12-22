@@ -29,6 +29,19 @@ function useWidth() {
   return [ref, w];
 }
 
+function useSize() {
+  const ref = useRef(null);
+  const [sz, setSz] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const ro = new ResizeObserver(([e]) => setSz({ w: Math.round(e.contentRect.width), h: Math.round(e.contentRect.height) }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, sz.w, sz.h];
+}
+
 /** Rectangle with only its data end rounded (top for columns, right for bars). */
 function barPath(x, y, w, h, r = 4, dir = 'up') {
   if (h <= 0 || w <= 0) return '';
@@ -76,23 +89,22 @@ export function VizCard({ title, sub, legend, children, table }) {
 const wicketOver = (w) => Math.max(0, Math.ceil(ballsOf(w.overs) / 6) - 1);
 
 /* ---------------- Manhattan: runs in each over, both innings ---------------- */
-export function Manhattan({ innings, maxOvers }) {
-  const [ref, W] = useWidth();
+export function Manhattan({ innings, maxOvers, colors = SERIES }) {
+  const [ref, W, boxH] = useSize();
   const [tip, setTip] = useState(null);
-  const list = innings.filter((i) => i.overRuns?.length);
-  if (!list.length) return null;
-  const n = Math.max(maxOvers || 0, ...list.map((i) => i.overRuns.length));
-  const H = 180; const pad = { l: 28, r: 8, t: 14, b: 24 };
+  const list = innings.map((inn, k) => ({ ...inn, __i: k })).filter((i) => i.overRuns?.length);
+  const n = Math.max(maxOvers || 5, ...list.map((i) => i.overRuns.length));
+  const H = Math.max(200, boxH || 200); const pad = { l: 28, r: 8, t: 14, b: 24 };
   const iw = Math.max(0, W - pad.l - pad.r); const ih = H - pad.t - pad.b;
   const max = niceMax(Math.max(6, ...list.flatMap((i) => i.overRuns)), 4);
   const y = (v) => pad.t + ih - (v / max) * ih;
   const gw = iw / n; const inner = Math.min(gw * 0.7, 26 * list.length + 2 * (list.length - 1)); const bw = (inner - 2 * (list.length - 1)) / list.length;
   const ticks = [0, max / 2, max];
   return (
-    <VizCard title="Runs per over" sub="Dots mark the overs where wickets fell"
-      legend={<Legend items={[...list.map((inn, i) => ({ label: inn.short, color: SERIES[i] })), { label: 'Wicket', color: WICKET, dot: true }]} />}
+    <VizCard title="Runs per over"
+      legend={<Legend items={[...list.map((inn, i) => ({ label: inn.short, color: colors[inn.__i ?? i] })), { label: 'Wicket', color: WICKET, dot: true }]} />}
       table={<table className="sr-only"><caption>Runs per over</caption><thead><tr><th>Over</th>{list.map((i) => <th key={i.key}>{i.short}</th>)}</tr></thead><tbody>{Array.from({ length: n }, (_, o) => <tr key={o}><td>{o + 1}</td>{list.map((i) => <td key={i.key}>{i.overRuns[o] ?? '-'}</td>)}</tr>)}</tbody></table>}>
-      <div className="viz__plot" ref={ref} onPointerLeave={() => setTip(null)}>
+      <div className="viz__plot viz__plot--fill" ref={ref} onPointerLeave={() => setTip(null)}>
         {W > 0 && (
           <svg width={W} height={H} aria-hidden="true">
             {ticks.map((t) => <g key={t}><line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke={t ? GRID : 'rgba(232,196,119,.22)'} /><text x={pad.l - 8} y={y(t) + 4} textAnchor="end" className="viz__axis">{t}</text></g>)}
@@ -107,14 +119,14 @@ export function Manhattan({ innings, maxOvers }) {
                     const wk = inn.fow.filter((w) => wicketOver(w) === o).length;
                     return (
                       <g key={inn.key}>
-                        <path d={barPath(x, y(v), bw, Math.max(v ? 2 : 0, y(0) - y(v)))} fill={SERIES[i]} opacity={tip && tip.o !== o ? 0.45 : 1} />
+                        <path d={barPath(x, y(v), bw, Math.max(v ? 2 : 0, y(0) - y(v)))} fill={colors[inn.__i ?? i]} opacity={tip && tip.o !== o ? 0.45 : 1} />
                         {Array.from({ length: wk }, (_, k) => <circle key={k} cx={x + bw / 2} cy={y(v) - 8 - k * 11} r={4.5} fill={WICKET} stroke={SURFACE} strokeWidth={2} />)}
                       </g>
                     );
                   })}
                   <text x={pad.l + o * gw + gw / 2} y={H - 6} textAnchor="middle" className="viz__axis">{o + 1}</text>
                   <rect x={pad.l + o * gw} y={pad.t} width={gw} height={ih} fill="transparent"
-                    onPointerEnter={() => setTip({ o, x: Math.min(W - 150, Math.max(0, pad.l + o * gw + gw / 2 - 70)), y: 0, title: `Over ${o + 1}`, rows: list.map((inn, i) => ({ label: inn.short, color: SERIES[i], value: inn.overRuns[o] === undefined ? '-' : `${inn.overRuns[o]} run${inn.overRuns[o] === 1 ? '' : 's'}${inn.fow.some((w) => wicketOver(w) === o) ? `, ${inn.fow.filter((w) => wicketOver(w) === o).length} wkt` : ''}` })) })} />
+                    onPointerEnter={() => setTip({ o, x: Math.min(W - 150, Math.max(0, pad.l + o * gw + gw / 2 - 70)), y: 0, title: `Over ${o + 1}`, rows: list.map((inn, i) => ({ label: inn.short, color: colors[inn.__i ?? i], value: inn.overRuns[o] === undefined ? '-' : `${inn.overRuns[o]} run${inn.overRuns[o] === 1 ? '' : 's'}${inn.fow.some((w) => wicketOver(w) === o) ? `, ${inn.fow.filter((w) => wicketOver(w) === o).length} wkt` : ''}` })) })} />
                 </g>
               );
             })}
@@ -127,11 +139,10 @@ export function Manhattan({ innings, maxOvers }) {
 }
 
 /* ---------------- Worm: cumulative runs through the innings ---------------- */
-export function Worm({ innings, maxOvers, target }) {
-  const [ref, W] = useWidth();
+export function Worm({ innings, maxOvers, target, colors = SERIES }) {
+  const [ref, W, boxH] = useSize();
   const [hover, setHover] = useState(null);
-  const list = innings.filter((i) => i.overRuns?.length);
-  if (!list.length) return null;
+  const list = innings.map((inn, k) => ({ ...inn, __i: k })).filter((i) => i.overRuns?.length);
   const series = list.map((inn) => {
     const pts = [{ x: 0, y: 0 }];
     let sum = 0;
@@ -139,8 +150,8 @@ export function Worm({ innings, maxOvers, target }) {
     inn.overRuns.forEach((r, o) => { sum += r; pts.push({ x: Math.min(o + 1, done / 6 || o + 1), y: sum }); });
     return { inn, pts, wk: inn.fow.map((w) => ({ x: ballsOf(w.overs) / 6, y: w.runs, w })) };
   });
-  const n = Math.max(maxOvers || 0, ...list.map((i) => i.overRuns.length));
-  const H = 180; const pad = { l: 32, r: 72, t: 14, b: 24 };
+  const n = Math.max(maxOvers || 5, ...list.map((i) => i.overRuns.length));
+  const H = Math.max(200, boxH || 200); const pad = { l: 32, r: 72, t: 14, b: 24 };
   const iw = Math.max(0, W - pad.l - pad.r); const ih = H - pad.t - pad.b;
   const top = Math.max(target || 0, ...series.map((s) => s.pts[s.pts.length - 1].y));
   const max = niceMax(Math.max(10, top), 10);
@@ -150,12 +161,12 @@ export function Worm({ innings, maxOvers, target }) {
   const ends = series.map((s, i) => ({ i, y: Y(s.pts[s.pts.length - 1].y), x: X(s.pts[s.pts.length - 1].x) }));
   if (ends.length === 2 && Math.abs(ends[0].y - ends[1].y) < 16) { const mid = (ends[0].y + ends[1].y) / 2; const [a, b] = ends[0].y <= ends[1].y ? [0, 1] : [1, 0]; ends[a].ly = mid - 8; ends[b].ly = mid + 8; }
   const yTicks = [0, max / 2, max];
-  const tipRows = hover === null ? null : series.map((s, i) => { const p = s.pts[hover]; return { label: s.inn.short, color: SERIES[i], value: p ? `${p.y}/${s.inn.fow.filter((w) => ballsOf(w.overs) <= hover * 6).length}` : '-' }; });
+  const tipRows = hover === null ? null : series.map((s, i) => { const p = s.pts[hover]; return { label: s.inn.short, color: colors[s.inn.__i], value: p ? `${p.y}/${s.inn.fow.filter((w) => ballsOf(w.overs) <= hover * 6).length}` : '-' }; });
   return (
-    <VizCard title="Run race" sub={target ? `Chasing ${target}` : 'Total runs after each over'}
-      legend={series.length > 1 ? <Legend items={[...series.map((s, i) => ({ label: s.inn.short, color: SERIES[i] })), { label: 'Wicket', color: WICKET, dot: true }]} /> : <Legend items={[{ label: 'Wicket', color: WICKET, dot: true }]} />}
+    <VizCard title="Run race" sub={target ? `Chasing ${target}` : null}
+      legend={series.length > 1 ? <Legend items={[...series.map((s) => ({ label: s.inn.short, color: colors[s.inn.__i] })), { label: 'Wicket', color: WICKET, dot: true }]} /> : <Legend items={[{ label: 'Wicket', color: WICKET, dot: true }]} />}
       table={<table className="sr-only"><caption>Total after each over</caption><thead><tr><th>Over</th>{series.map((s) => <th key={s.inn.key}>{s.inn.short}</th>)}</tr></thead><tbody>{Array.from({ length: n }, (_, o) => <tr key={o}><td>{o + 1}</td>{series.map((s) => <td key={s.inn.key}>{s.pts[o + 1]?.y ?? '-'}</td>)}</tr>)}</tbody></table>}>
-      <div className="viz__plot" ref={ref}
+      <div className="viz__plot viz__plot--fill" ref={ref}
         onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); const o = Math.round(((e.clientX - r.left - pad.l) / iw) * n); setHover(Math.max(0, Math.min(n, o))); }}
         onPointerLeave={() => setHover(null)}>
         {W > 0 && (
@@ -164,9 +175,9 @@ export function Worm({ innings, maxOvers, target }) {
             {Array.from({ length: n + 1 }, (_, o) => (n <= 10 || o % 5 === 0) && <text key={o} x={X(o)} y={H - 6} textAnchor="middle" className="viz__axis">{o}</text>)}
             {target ? <g><line x1={pad.l} x2={W - pad.r} y1={Y(target)} y2={Y(target)} stroke={AXIS} strokeDasharray="3 4" /><text x={pad.l + 4} y={Y(target) - 6} className="viz__axis">Target {target}</text></g> : null}
             {hover !== null && <line x1={X(hover)} x2={X(hover)} y1={pad.t} y2={pad.t + ih} stroke="rgba(246,243,238,.35)" />}
-            {series.map((s, i) => <path key={s.inn.key} d={line(s.pts)} fill="none" stroke={SERIES[i]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />)}
+            {series.map((s, i) => <path key={s.inn.key} d={line(s.pts)} fill="none" stroke={colors[s.inn.__i]} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />)}
             {series.map((s) => s.wk.map((p) => <circle key={`${s.inn.key}${p.w.wicket}`} cx={X(p.x)} cy={Y(p.y)} r={4.5} fill={WICKET} stroke={SURFACE} strokeWidth={2} />))}
-            {hover !== null && series.map((s, i) => s.pts[hover] && <circle key={i} cx={X(s.pts[hover].x)} cy={Y(s.pts[hover].y)} r={4} fill={SERIES[i]} stroke={SURFACE} strokeWidth={2} />)}
+            {hover !== null && series.map((s, i) => s.pts[hover] && <circle key={i} cx={X(s.pts[hover].x)} cy={Y(s.pts[hover].y)} r={4} fill={colors[s.inn.__i]} stroke={SURFACE} strokeWidth={2} />)}
             {ends.map((e) => { const s = series[e.i]; const t = s.inn.total; return (
               <text key={e.i} x={e.x + 8} y={(e.ly ?? e.y) + 4} className="viz__end">{s.inn.short} <tspan className="viz__endv">{t ? `${t.runs}/${t.wickets}` : s.pts[s.pts.length - 1].y}</tspan></text>
             ); })}
@@ -338,7 +349,7 @@ export function CallsRing({ exact, near, missed }) {
 
 
 /* ---------------- Chase: runs needed vs balls left, rates, wickets in hand ---------------- */
-export function ChaseCard({ v }) {
+export function ChaseCard({ v, colors = SERIES }) {
   if (!v || v.state !== 'live' || !v.target || !v.limitBalls || v.runs === null) return null;
   const need = Math.max(0, v.target - v.runs);
   const left = Math.max(0, v.limitBalls - v.balls);
@@ -348,24 +359,29 @@ export function ChaseCard({ v }) {
   const est = winEstimate(v);
   const maxRate = Math.max(12, (v.crr || 0) * 1.15, (v.rrr || 0) * 1.15);
   const bat = v.teams[v.batIdx];
+  const batCol = colors[v.batIdx] || SERIES[0];
+  const onTrack = v.rrr && v.crr !== null ? v.crr >= v.rrr : null;
   return (
-    <VizCard title={`${bat.short || bat.name} chasing ${v.target}`} sub={`${need} needed from ${left} balls`}>
+    <VizCard title="Chase" sub={`${bat.short || bat.name} need ${need} from ${left}`}>
       <div className="chase">
-        <svg width="150" height="150" viewBox="0 0 150 150" role="img" aria-label={`${v.runs} of ${v.target} scored`}>
-          <circle cx="75" cy="75" r={R} fill="none" stroke="rgba(214,132,80,.16)" strokeWidth="12" />
-          <circle cx="75" cy="75" r={R} fill="none" stroke={SERIES[0]} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${C * done} ${C}`} transform="rotate(-90 75 75)" />
-          <text x="75" y="72" textAnchor="middle" className="ring__big">{need}</text>
-          <text x="75" y="94" textAnchor="middle" className="viz__axis">runs needed</text>
+        <svg width="150" height="150" viewBox="0 0 150 150" role="img" aria-label={`${v.runs} of ${v.target} scored, ${need} needed`}>
+          <circle cx="75" cy="75" r={R} fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="12" />
+          <circle cx="75" cy="75" r={R} fill="none" stroke={batCol} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${C * done} ${C}`} transform="rotate(-90 75 75)" />
+          <text x="75" y="76" textAnchor="middle" className="ring__big">{need}</text>
+          <text x="75" y="96" textAnchor="middle" className="viz__axis">to win</text>
         </svg>
         <div className="chase__side">
-          <div className="rate"><span>Run rate</span><span className="rate__track"><span style={{ width: `${((v.crr || 0) / maxRate) * 100}%`, background: SERIES[0] }} /></span><b className="num">{(v.crr || 0).toFixed(2)}</b></div>
-          {v.rrr ? <div className="rate"><span>Required</span><span className="rate__track"><span style={{ width: `${(v.rrr / maxRate) * 100}%`, background: SERIES[1] }} /></span><b className="num">{v.rrr.toFixed(2)}</b></div> : null}
+          <div className="rate"><span>Run rate</span><span className="rate__track"><span style={{ width: `${((v.crr || 0) / maxRate) * 100}%`, background: batCol }} /></span><b className="num">{(v.crr || 0).toFixed(2)}</b></div>
+          {v.rrr ? <div className="rate"><span>Required</span><span className="rate__track"><span style={{ width: `${(v.rrr / maxRate) * 100}%`, background: 'transparent', boxShadow: `inset 0 0 0 2px ${batCol}` }} /></span><b className="num">{v.rrr.toFixed(2)}</b></div> : null}
           <div className="wk" aria-label={`${10 - wk} wickets in hand`}>
-            <span>Wickets in hand</span>
-            <span className="wk__pips">{Array.from({ length: 10 }, (_, i) => <i key={i} className={i < 10 - wk ? 'is-on' : ''} />)}</span>
+            <span>Wickets</span>
+            <span className="wk__pips">{Array.from({ length: 10 }, (_, i) => <i key={i} className={i < 10 - wk ? 'is-on' : ''} style={i < 10 - wk ? { background: batCol } : undefined} />)}</span>
             <b className="num">{10 - wk}</b>
           </div>
-          {est && <p className="viz__note">Win estimate {est.team.short || est.team.name} {est.pct}%. Run-rate model, not AI.</p>}
+          <div className="chase__foot">
+            {onTrack !== null && <span className={`flag ${onTrack ? 'flag--ok' : 'flag--behind'}`}>{onTrack ? 'Ahead of the rate' : 'Behind the rate'}</span>}
+            {est && <span className="flag" title={`Run-rate model, not AI: ${est.basis}`}>Win estimate {est.team.short || est.team.name} {est.pct}%</span>}
+          </div>
         </div>
       </div>
     </VizCard>
@@ -373,17 +389,17 @@ export function ChaseCard({ v }) {
 }
 
 /* ---------------- First innings: projected total at different scoring rates ---------------- */
-export function ProjectedScore({ v }) {
-  if (!v || v.state !== 'live' || v.target || !v.limitBalls || v.runs === null || v.balls < 6) return null;
+export function ProjectedScore({ v, colors = SERIES }) {
+  if (!v || v.state !== 'live' || v.target || !v.limitBalls || v.runs === null) return null;
   const left = Math.max(0, v.limitBalls - v.balls);
   const cur = v.crr || 0;
-  const rates = [...new Set([Number(cur.toFixed(2)), 6, 8, 10, 12])].sort((a, b) => a - b);
+  const rates = [...new Set([...(cur > 0 ? [Number(cur.toFixed(2))] : []), 6, 8, 10, 12])].sort((a, b) => a - b);
   const rows = rates.map((r) => ({ r, total: Math.round(v.runs + (r * left) / 6), isCur: r === Number(cur.toFixed(2)) }));
   const max = Math.max(...rows.map((x) => x.total));
   const bat = v.teams[v.batIdx];
   return (
-    <VizCard title={`Projected total, ${bat.short || bat.name}`} sub={`${v.runs} now, ${oversTxt(left)} overs to go. If they score at...`}>
-      <ul className="hbars">
+    <VizCard title="Projected total" sub={`${bat.short || bat.name} ${v.runs} now, ${oversTxt(left)} ov left`}>
+      <ul className="hbars" style={{ '--tc': colors[v.batIdx] }}>
         {rows.map((x) => (
           <li key={x.r} className={x.isCur ? 'is-cur' : ''}>
             <span className="hbars__name">{x.isCur ? `${x.r.toFixed(2)} (now)` : `${x.r} an over`}</span>
@@ -474,5 +490,59 @@ export function Dismissals({ innings }) {
         ))}
       </ul>
     </VizCard>
+  );
+}
+
+
+/* ---------------- One innings: batting side and bowling side together ---------------- */
+function RoleChip({ role }) {
+  return <span className={`rolechip rolechip--${role}`}><i aria-hidden="true" />{role === 'bat' ? 'Batting' : 'Bowling'}</span>;
+}
+
+export function InningsSides({ inn, batTeam, bowlTeam, batColor, bowlColor, limit = 5, label }) {
+  if (!inn) return null;
+  const bats = inn.batting.filter((b) => (b.runs ?? 0) > 0 || b.atCrease).sort((a, b) => (b.runs ?? 0) - (a.runs ?? 0)).slice(0, limit);
+  const bowls = inn.bowling.filter((b) => ballsOf(b.overs) > 0).sort((a, b) => (b.wickets ?? 0) - (a.wickets ?? 0) || (a.economy ?? 99) - (b.economy ?? 99)).slice(0, limit);
+  const maxRuns = Math.max(1, ...bats.map((b) => b.runs ?? 0));
+  const maxEcon = Math.max(12, ...bowls.map((b) => Number(b.economy) || 0));
+  const total = inn.total;
+  return (
+    <figure className="viz sides">
+      <figcaption className="viz__head">
+        <div><h3>{label || `${batTeam} innings`}</h3></div>
+        {total && <b className="num sides__total">{total.runs}/{total.wickets} <small>({total.overs} ov)</small></b>}
+      </figcaption>
+      <div className="sides__cols">
+        <section className="sides__col" style={{ '--tc': batColor }} aria-label={`${batTeam} batting`}>
+          <header><RoleChip role="bat" /><b>{batTeam}</b><small>runs (balls)</small></header>
+          <ul className="hbars">
+            {bats.map((b) => {
+              const sr = b.balls ? ((b.runs * 100) / b.balls).toFixed(0) : null;
+              return (
+                <li key={b.name}>
+                  <span className="hbars__name">{b.name}{b.atCrease ? <i className="crease-dot" aria-label="at the crease" /> : null}</span>
+                  <span className="hbars__track"><span style={{ width: `${Math.max(3, ((b.runs ?? 0) / maxRuns) * 100)}%` }} /></span>
+                  <span className="hbars__val num"><b>{b.runs ?? 0}</b> <small>({b.balls ?? '-'})</small></span>
+                  <span className="hbars__sr num">{sr ? `SR ${sr}` : ''}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+        <section className="sides__col sides__col--bowl" style={{ '--tc': bowlColor }} aria-label={`${bowlTeam} bowling`}>
+          <header><RoleChip role="bowl" /><b>{bowlTeam}</b><small>econ, wkts/runs</small></header>
+          <ul className="hbars hbars--bowl">
+            {bowls.map((b) => (
+              <li key={b.name}>
+                <span className="hbars__name">{b.name}</span>
+                <span className="hbars__wk" aria-label={`${b.wickets ?? 0} wickets`}>{Array.from({ length: Math.min(b.wickets || 0, 6) }, (_, k) => <i key={k} />)}{!b.wickets && <small>-</small>}</span>
+                <span className="hbars__track"><span style={{ width: `${Math.max(3, ((Number(b.economy) || 0) / maxEcon) * 100)}%` }} /></span>
+                <span className="hbars__val num"><b>{b.economy !== null && b.economy !== undefined ? Number(b.economy).toFixed(1) : '-'}</b> <small>{b.wickets ?? 0}/{b.runs ?? 0}</small></span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    </figure>
   );
 }

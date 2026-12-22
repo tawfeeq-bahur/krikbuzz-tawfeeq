@@ -61,7 +61,7 @@ export default function LiveRail({ mode, v, m, views = [], openMatch }) {
         <h2>{isDemo ? 'Live commentary' : 'Match centre'}</h2>
         {live && <span className="pill pill--live"><span className="dot dot--pulse" />LIVE</span>}
       </div>
-      {v && <MatchSwitch v={v} to={isDemo ? '/scorecard' : '/matches'} />}
+      {v && <MatchSwitch v={v} to="/matches" />}
       <div className="seg rr__tabs" role="tablist" aria-label="Rail view">
         {tabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className="seg__btn" onClick={() => setTab(id)}>{label}</button>)}
       </div>

@@ -1,5 +1,6 @@
 // HTTP API + WebSocket hub wiring. `createApp(cfg)` is used by index.js and by the tests.
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,8 +37,13 @@ export async function createApp(cfg, log = console) {
   const limiter = createRateLimiter(pubsub.redis);
   const llm = createLlm(cfg.llm, log);
   const publish = (matchId, msg) => pubsub.publish(matchId, msg);
+  // The LLM budget is small and shared: spend it on the main demo and on matches a fan
+  // has open. Unwatched matches get the instant template lines.
+  let hub = null;
+  const useAi = (id) => id === 'demo' || !!hub?.watching(id);
   const ai = {
-    commentator: createCommentator({ llm, store, publish, log }),
+    useAi,
+    commentator: createCommentator({ llm, store, publish, log, useAi }),
     moderate: createModerator({ llm, log }),
     ask: createAsker({ llm, log }),
     summarise: createSummariser({ llm, log }),
@@ -104,6 +110,17 @@ export async function createApp(cfg, log = console) {
     // Role is never taken from the request body: everyone signs up as a fan.
     const user = await store.createUser({ email, name, passwordHash: await hashPassword(password), role: 'fan' })
       .catch((e) => { if (/unique|duplicate/i.test(e.message)) throw httpError(409, 'email_taken', 'An account with this email already exists'); throw e; });
+    res.status(201).json({ token: auth.sign(user), user: publicUser(user) });
+  }));
+
+  // Simulator guests: a name is all it takes. The account has an unguessable password and a
+  // reserved .invalid address, so it can only be used from the browser that made it.
+  api.post('/auth/guest', wrap(async (req, res) => {
+    if (!(await limiter.hit(`guest:${req.ip}`, 60, 60 * 60_000)).allowed) throw httpError(429, 'rate_limited', 'Too many new players from this network, try later');
+    const name = String(req.body?.name || '').trim().replace(/\s+/g, ' ');
+    if (name.length < 2 || name.length > 40) throw httpError(400, 'invalid_name', 'Name must be 2-40 characters');
+    const email = `guest-${crypto.randomUUID()}@guest.krikbuzz.invalid`;
+    const user = await store.createUser({ email, name, passwordHash: await hashPassword(crypto.randomBytes(24).toString('hex')), role: 'fan' });
     res.status(201).json({ token: auth.sign(user), user: publicUser(user) });
   }));
 
@@ -350,7 +367,9 @@ export async function createApp(cfg, log = console) {
         else res.setHeader('Cache-Control', 'no-cache');
       },
     }));
-    app.get(/^\/(?!api|ws).*/, (_req, res) => res.setHeader('Cache-Control', 'no-cache').sendFile(path.join(webDist, 'index.html')));
+    // A missing hashed asset (old tab after a rebuild) must be a 404, never index.html.
+    app.use('/assets', (_req, res) => res.status(404).type('text').send('Not found'));
+    app.get(/^\/(?!api|ws).*/,(_req, res) => res.setHeader('Cache-Control', 'no-cache').sendFile(path.join(webDist, 'index.html')));
   } else {
     app.get('/', (_req, res) => res.type('text').send('Krikbuzz Live API is running. Build the web app with `npm run build`.'));
   }
@@ -367,7 +386,7 @@ export async function createApp(cfg, log = console) {
 
   const server = http.createServer(app);
   server.keepAliveTimeout = 65_000;
-  const hub = createHub({ server, store, pubsub, cfg, log });
+  hub = createHub({ server, store, pubsub, cfg, log });
   for (const m of matches.list()) await hub.warm(m.id);
 
   return {

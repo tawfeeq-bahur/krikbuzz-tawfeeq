@@ -110,10 +110,12 @@ export function demoView(m) {
   const cr = live.crease;
   return {
     kind: 'demo',
-    id: 'demo',
-    chatId: 'demo',
+    id: m.match.id,
+    chatId: m.match.id,
     name: `${teams[0].name} vs ${teams[1].name}`,
     series: `${m.match.title || 'Krikbuzz Blitz League'} · Match ${live.cycle}`,
+    league: m.match.title || 'Krikbuzz Blitz League',
+    matchNo: live.cycle,
     format: `T${live.oversPerInnings}`,
     venue: m.match.venue || '',
     startsAt: null,
@@ -135,6 +137,43 @@ export function demoView(m) {
     thisOver,
     asOf: cur ? `${cur.overs} overs` : null,
     card,
+  };
+}
+
+/** One row of the simulator's match list (GET /api/matches). */
+export function demoRow(info) {
+  const batting = info.score.battingTeam;
+  const order = [info.innings[0].battingTeam, info.teams.find((t) => t.code !== info.innings[0].battingTeam).code];
+  const teams = order.map((code) => {
+    const t = info.teams.find((x) => x.code === code);
+    const inn = info.innings.find((i) => i.battingTeam === code);
+    return { name: t.name, short: code, code, color: t.color, innings: inn ? [inn] : [], score: inn ? { runs: inn.runs, wickets: inn.wickets, overs: inn.overs } : null };
+  });
+  const state = info.result ? 'result' : 'live';
+  const batIdx = state === 'live' ? order.indexOf(batting) : -1;
+  const cur = info.innings[info.innings.length - 1];
+  const limitBalls = info.oversPerInnings * 6;
+  return {
+    kind: 'demo',
+    id: info.id,
+    series: `${info.title} \u00b7 Match ${info.cycle}`,
+    league: info.title,
+    matchNo: info.cycle,
+    name: `${teams[0].name} vs ${teams[1].name}`,
+    format: `T${info.oversPerInnings}`,
+    venue: info.venue || '',
+    state,
+    status: info.result || '',
+    teams,
+    batIdx,
+    runs: cur.runs,
+    wickets: cur.wickets,
+    overs: cur.overs,
+    balls: cur.legalBalls,
+    limitBalls,
+    crr: cur.legalBalls ? (cur.runs / cur.legalBalls) * 6 : null,
+    target: info.score.target,
+    line: state === 'result' ? info.result : line({ batting: teams[batIdx], target: info.score.target, runs: cur.runs, balls: cur.legalBalls, limitBalls, state, status: '' }),
   };
 }
 

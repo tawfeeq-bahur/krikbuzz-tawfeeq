@@ -3,7 +3,7 @@
 //  - hashed assets + fonts: cache-first
 //  - match snapshot / scorecard API: network-first with cached fallback -> last scorecard offline
 //  - push: wicket notifications
-const VERSION = 'kb-v1';
+const VERSION = 'kb-v2';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
@@ -34,7 +34,8 @@ const cacheFirst = async (req) => {
   const hit = await cache.match(req);
   if (hit) return hit;
   const res = await fetch(req);
-  if (res.ok) cache.put(req, res.clone());
+  // never store an HTML page under an asset URL: it would blank the app on every reload
+  if (res.ok && !res.headers.get('content-type')?.includes('text/html')) cache.put(req, res.clone());
   return res;
 };
 

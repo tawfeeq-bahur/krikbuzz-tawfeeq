@@ -9,12 +9,16 @@ const write = (k, v) => { try { if (v) localStorage.setItem(k, v); else localSto
 export function ModeProvider({ children }) {
   const [mode, setModeState] = useState(() => { const m = read('kb.mode'); return m === 'live' || m === 'demo' ? m : null; });
   const [focusId, setFocusState] = useState(() => read('kb.focus'));
+  // Which of the simulator's matches the fan is watching.
+  const [demoId, setDemoState] = useState(() => read('kb.demo') || 'demo');
   const value = useMemo(() => ({
+    demoId,
+    setDemoId: (id) => { write('kb.demo', id); setDemoState(id || 'demo'); },
     mode,
     setMode: (m) => { write('kb.mode', m); setModeState(m); },
     focusId,
     setFocusId: (id) => { write('kb.focus', id); setFocusState(id); },
-  }), [mode, focusId]);
+  }), [mode, focusId, demoId]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 export const useMode = () => useContext(Ctx);

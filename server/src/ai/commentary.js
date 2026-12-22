@@ -72,9 +72,8 @@ Rules:
 - Only mention numbers that appear in the JSON. Prefer words like "four"/"six" for boundaries.
 - Use the players' names exactly as given. No hashtags, no emojis, no quotes.`;
 
-export function createCommentator({ llm, store, publish, log = console, timeoutMs = 4000 }) {
-  const queue = [];
-  let busy = false;
+export function createCommentator({ llm, store, publish, log = console, timeoutMs = 4000, useAi = () => true }) {
+  const lanes = new Map(); // matchId -> { queue, busy }: one slow match never delays another
 
   async function generate(ball) {
     const facts = ballFacts(ball);
@@ -87,25 +86,30 @@ export function createCommentator({ llm, store, publish, log = console, timeoutM
     return { text: templateCommentary(ball), source: 'template' };
   }
 
-  async function pump() {
-    if (busy) return;
-    busy = true;
+  async function pump(matchId) {
+    const lane = lanes.get(matchId);
+    if (lane.busy) return;
+    lane.busy = true;
     try {
-      while (queue.length) {
+      while (lane.queue.length) {
         // If we fall behind, older balls get the instant template line so the feed stays current.
-        const ball = queue.shift();
-        const behind = queue.length > 1;
-        const c = behind ? { text: templateCommentary(ball), source: 'template' } : await generate(ball);
+        const ball = lane.queue.shift();
+        const instant = lane.queue.length > 1 || !useAi(matchId);
+        const c = instant ? { text: templateCommentary(ball), source: 'template' } : await generate(ball);
         await store.setCommentary(ball.matchId, ball.seq, c.text, c.source).catch((e) => log.error('[commentary] store', e.message));
         await publish(ball.matchId, { type: 'commentary', matchId: ball.matchId, seq: ball.seq, text: c.text, source: c.source });
       }
     } finally {
-      busy = false;
+      lane.busy = false;
     }
   }
 
   return {
-    enqueue(ball) { queue.push(ball); pump().catch((e) => log.error('[commentary]', e)); },
+    enqueue(ball) {
+      if (!lanes.has(ball.matchId)) lanes.set(ball.matchId, { queue: [], busy: false });
+      lanes.get(ball.matchId).queue.push(ball);
+      pump(ball.matchId).catch((e) => log.error('[commentary]', e));
+    },
     generate,
   };
 }
