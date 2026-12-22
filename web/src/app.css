@@ -845,3 +845,147 @@ body { background: radial-gradient(1100px 520px at 28% -8%, rgba(150, 24, 48, .3
   .sgrid > .sec { break-inside: avoid; margin-bottom: var(--s-6); }
 }
 @media (min-width: 1200px) { .hide-wide { display: none !important; } }
+
+/* =====================================================================
+   Crimson & gold skin, measured from the desktop mockups.
+   Page #2E0003, panels lit from the top (#4E0612 -> #2C0004),
+   1px copper-gold borders, gold-gradient buttons, gold corner streaks.
+   ===================================================================== */
+:root {
+  --c-bg: #2A0003;
+  --c-surface: #34020A;
+  --c-raised: #430610;
+  --c-hover: #520916;
+  --c-divider: #4A0C12;
+  --c-border: rgba(214, 132, 80, .55);
+  --c-border-soft: rgba(214, 132, 80, .32);
+  --c-control: #C98A4B;
+  --c-gold: #F7B93C;
+  --c-gold-hover: #FFCB5C;
+  --c-gold-pressed: #E39A1E;
+  --c-on-gold: #3A0505;
+  --c-gold-tint: rgba(247, 185, 60, .14);
+  --c-text-2: #E2CFCF;
+  --c-text-3: #B39C9C;
+  --c-live: #FF4A52;
+  --c-live-bg: #EE1C25;
+  --r-md: 14px;
+  --g-gold: linear-gradient(180deg, #FFD466 0%, #F7B93C 48%, #F0A01E 100%);
+  --g-panel: linear-gradient(180deg, #4E0612 0%, #3A030B 38%, #2E0105 100%);
+  --sh-panel: inset 0 1px 0 rgba(255, 196, 120, .10), 0 0 0 1px rgba(0, 0, 0, .25), 0 10px 28px rgba(0, 0, 0, .35);
+  --sh-gold: 0 4px 16px rgba(240, 160, 30, .35), inset 0 1px 0 rgba(255, 255, 255, .45);
+}
+
+/* page: deep blood red with soft crimson glows, like the mockup */
+body {
+  background:
+    radial-gradient(900px 600px at 0% 0%, rgba(120, 10, 22, .55), transparent 65%),
+    radial-gradient(800px 600px at 100% 100%, rgba(110, 8, 18, .45), transparent 65%),
+    radial-gradient(700px 500px at 55% 45%, rgba(70, 0, 8, .35), transparent 70%),
+    #2A0003;
+  background-attachment: fixed;
+}
+
+/* panels */
+.group, .card, .score, .viz, .tile, .mebar, .phead, .board-hero, .tbl-wrap,
+.mgrid > .mrow, .rr, .side__mode, .teams__item, .badge {
+  background: var(--g-panel);
+  border: 1px solid var(--c-border);
+  box-shadow: var(--sh-panel);
+}
+.group .group, .viz .group { box-shadow: none; }
+.mgrid > .mrow:hover, a.score:hover { border-color: rgba(247, 185, 60, .85); }
+.row:hover, .mrow:hover { background: rgba(247, 185, 60, .05); }
+.mgrid > .mrow:hover { background: var(--g-panel); }
+.badge { border-color: var(--c-border-soft); }
+
+/* hero and feature panels: brighter top light + gold corner streaks */
+.score--hero, .board-hero, .phead { position: relative; overflow: hidden; isolation: isolate; background: radial-gradient(70% 60% at 50% 0%, rgba(160, 20, 34, .45), transparent 70%), var(--g-panel); }
+.score--hero::before, .score--hero::after, .board-hero::before, .board-hero::after, .phead::before {
+  content: ''; position: absolute; z-index: -1; pointer-events: none; width: 34%; height: 75%; max-width: 380px;
+}
+.score--hero::before, .board-hero::before, .phead::before {
+  left: 0; top: 0;
+  background:
+    radial-gradient(ellipse at 100% 100%, transparent 86%, rgba(255, 214, 120, .95) 87.2%, rgba(232, 150, 46, .55) 89%, rgba(150, 70, 20, .25) 92%, transparent 95%),
+    radial-gradient(ellipse at 100% 100%, transparent 92%, rgba(255, 200, 100, .55) 93%, transparent 95.5%);
+}
+.score--hero::after, .board-hero::after {
+  right: 0; bottom: 0;
+  background:
+    radial-gradient(ellipse at 0% 0%, transparent 86%, rgba(255, 214, 120, .95) 87.2%, rgba(232, 150, 46, .55) 89%, rgba(150, 70, 20, .25) 92%, transparent 95%),
+    radial-gradient(ellipse at 0% 0%, transparent 92%, rgba(255, 200, 100, .55) 93%, transparent 95.5%);
+}
+.phead::before { width: 22%; height: 100%; }
+
+/* buttons */
+.btn--primary { background: var(--g-gold); color: var(--c-on-gold); box-shadow: var(--sh-gold); border: 0; }
+.btn--primary:hover:not(:disabled) { background: linear-gradient(180deg, #FFDD80, #FFC24A 50%, #F5A92A); }
+.btn--primary:active:not(:disabled) { background: linear-gradient(180deg, #F2BE4E, #E39A1E); box-shadow: none; }
+.btn--primary:disabled { background: #6B4A1E; color: rgba(58, 5, 5, .7); box-shadow: none; }
+.btn--secondary { border: 1px solid var(--c-control); color: var(--c-gold); background: rgba(0, 0, 0, .12); }
+.btn--secondary:hover:not(:disabled) { border-color: var(--c-gold); background: var(--c-gold-tint); }
+
+/* segmented tabs: separate outlined pills, active one gold */
+.seg { background: transparent; gap: 6px; padding: 0; }
+.seg__btn { border: 1px solid var(--c-border-soft); background: rgba(20, 0, 2, .35); border-radius: 12px; color: var(--c-text); }
+.seg__btn:hover { border-color: var(--c-border); }
+.seg__btn[aria-selected='true'] { background: var(--g-gold); color: var(--c-on-gold); border-color: transparent; box-shadow: var(--sh-gold); }
+
+/* live badge, status pill, chips */
+.pill--live { background: var(--c-live-bg); color: #fff; box-shadow: 0 0 12px rgba(238, 28, 37, .45); }
+.score--hero .score__status { background: rgba(20, 0, 3, .45); border: 1px solid var(--c-border); color: var(--c-text); }
+.chip[aria-pressed='true'], .chip.is-on { background: var(--g-gold); color: var(--c-on-gold); border-color: transparent; }
+
+/* header and sidebar */
+.top { background: linear-gradient(180deg, rgba(48, 0, 4, .96), rgba(38, 0, 3, .94)); border-bottom: 1px solid var(--c-border-soft); }
+@media (min-width: 1024px) {
+  .side { background: linear-gradient(180deg, rgba(40, 0, 3, .75), rgba(30, 0, 2, .75)); border-right: 1px solid var(--c-border-soft); }
+  .side__a[aria-current='page'] { background: var(--g-gold); box-shadow: var(--sh-gold); }
+  .side__sep { background: var(--c-border-soft); }
+  .avatarbtn .avatar { background: var(--g-gold); }
+}
+
+/* right rail: a framed panel, like the mockup */
+@media (min-width: 1200px) {
+  .rr { top: calc(var(--h-header) + 12px); height: calc(100dvh - var(--h-header) - 24px); margin: 12px 12px 12px 0; border-radius: var(--r-md); }
+}
+
+/* commentary: gold-ringed over circles, gold run chips */
+.cm__ov { border: 2px solid #E9A63A; background: radial-gradient(circle at 50% 35%, #4A1406, #2A0603); color: #FFE7B0; box-shadow: 0 0 10px rgba(233, 166, 58, .25); }
+.cm--wicket .cm__ov { border-color: var(--c-live); color: #FFD7D9; box-shadow: 0 0 10px rgba(238, 28, 37, .35); }
+.cm__chip { background: var(--g-gold) !important; color: var(--c-on-gold) !important; border: 0 !important; font-weight: 800; }
+.cm--wicket .cm__chip { background: var(--c-live-bg) !important; color: #fff !important; }
+.cm--dot .cm__chip { background: rgba(255, 255, 255, .12) !important; color: var(--c-text) !important; border: 1px solid rgba(255, 255, 255, .35) !important; }
+.rr__ask { background: rgba(20, 0, 2, .5); border: 1px solid var(--c-border); }
+.rr__ask button { background: var(--g-gold); color: var(--c-on-gold); }
+
+/* scores and numbers in white, accents in gold */
+.fo__rule { background: linear-gradient(transparent, #F7B93C, transparent); }
+.tile__ic, .row__icon { background: rgba(247, 185, 60, .14); color: var(--c-gold); }
+.tbl--board tr.is-crease td { background: linear-gradient(90deg, rgba(247, 185, 60, .28), rgba(247, 185, 60, .10)); }
+.tbl--board tr.is-crease td:first-child { box-shadow: inset 2px 0 0 var(--c-gold); }
+.bar > span, .meter > span { background: var(--g-gold); }
+
+/* gold corner swooshes (replaces the gradient rings) */
+.score--hero::before, .score--hero::after, .board-hero::before, .board-hero::after, .phead::before {
+  background: none no-repeat; background-size: 100% 100%; width: 300px; height: 200px; max-width: 40%;
+}
+.score--hero::before, .board-hero::before, .phead::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 260' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='1' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23F2A93B' stop-opacity='.2'/%3E%3Cstop offset='.35' stop-color='%23FFE08A'/%3E%3Cstop offset='.7' stop-color='%23F2A93B'/%3E%3Cstop offset='1' stop-color='%23C9781E' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23B8661C' stop-opacity='.55'/%3E%3Cstop offset='1' stop-color='%237A1A10' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cfilter id='b' x='-20%25' y='-20%25' width='140%25' height='140%25'%3E%3CfeGaussianBlur stdDeviation='7'/%3E%3C/filter%3E%3C/defs%3E%3Cg%3E%3Cpath d='M0 0H300Q70 40 0 230Z' fill='url(%23w)'/%3E%3Cpath d='M0 232Q60 48 300 0' stroke='url(%23g)' stroke-width='22' fill='none' filter='url(%23b)' opacity='.55'/%3E%3Cpath d='M0 232Q60 48 300 0' stroke='url(%23g)' stroke-width='6' fill='none'/%3E%3Cpath d='M0 176Q44 40 222 0' stroke='url(%23g)' stroke-width='2.5' fill='none' opacity='.85'/%3E%3Cpath d='M0 276Q80 60 356 0' stroke='url(%23g)' stroke-width='1.5' fill='none' opacity='.5'/%3E%3C/g%3E%3C/svg%3E"); }
+.score--hero::after, .board-hero::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 260' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='1' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23F2A93B' stop-opacity='.2'/%3E%3Cstop offset='.35' stop-color='%23FFE08A'/%3E%3Cstop offset='.7' stop-color='%23F2A93B'/%3E%3Cstop offset='1' stop-color='%23C9781E' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23B8661C' stop-opacity='.55'/%3E%3Cstop offset='1' stop-color='%237A1A10' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cfilter id='b' x='-20%25' y='-20%25' width='140%25' height='140%25'%3E%3CfeGaussianBlur stdDeviation='7'/%3E%3C/filter%3E%3C/defs%3E%3Cg transform='rotate(180 180 130)'%3E%3Cpath d='M0 0H300Q70 40 0 230Z' fill='url(%23w)'/%3E%3Cpath d='M0 232Q60 48 300 0' stroke='url(%23g)' stroke-width='22' fill='none' filter='url(%23b)' opacity='.55'/%3E%3Cpath d='M0 232Q60 48 300 0' stroke='url(%23g)' stroke-width='6' fill='none'/%3E%3Cpath d='M0 176Q44 40 222 0' stroke='url(%23g)' stroke-width='2.5' fill='none' opacity='.85'/%3E%3Cpath d='M0 276Q80 60 356 0' stroke='url(%23g)' stroke-width='1.5' fill='none' opacity='.5'/%3E%3C/g%3E%3C/svg%3E"); }
+.phead::before { width: 200px; height: 150px; }
+@media (max-width: 599px) { .score--hero::before, .score--hero::after, .board-hero::before, .board-hero::after { width: 160px; height: 110px; } }
+.rr__ask .sendbtn { background: var(--g-gold); color: var(--c-on-gold); box-shadow: var(--sh-gold); }
+.rr__ask .sendbtn:disabled { opacity: .55; box-shadow: none; }
+.score--hero::after { width: 240px; height: 120px; }
+.rr__ask .sendbtn:disabled { opacity: .85; }
+.tbl--board td { vertical-align: middle; }
+.fo__team .logo:not(.logo--flag):not(.logo--logo) { font-size: 15px !important; letter-spacing: -.02em; }
+@media (min-width: 1024px) { .fo__team .logo:not(.logo--flag):not(.logo--logo) { font-size: 19px !important; } }
+@media (max-width: 767px) {
+  .score--hero .score__top { flex-wrap: wrap; justify-content: flex-start; gap: 6px 8px; }
+  .score--hero .score__top .pill--live, .score--hero .score__top .conn { position: static; }
+  .score--hero .score__top .conn { margin-left: auto; }
+  .score--hero .score__top .score__fmt { order: 3; flex-basis: 100%; text-align: center; }
+  .fo__team small { max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
