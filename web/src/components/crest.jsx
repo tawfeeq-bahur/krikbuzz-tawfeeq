@@ -1,3 +1,4 @@
+import { ink } from '../lib/teamColor.js';
 // Badges for the simulator's fictional sides and leagues. Drawn here, so every demo team has
 // a logo without fetching anyone's artwork. Real teams keep their flag, their CricketData
 // logo, or plain initials: we never invent a badge for a real side.
@@ -28,7 +29,7 @@ export function Crest({ team, size = 40 }) {
   const code = team?.code || team?.short || '';
   const showCode = size >= 56;
   return (
-    <span className="crest" style={{ width: size, height: size, '--tc': team?.color || '#C3923E' }} aria-hidden="true">
+    <span className="crest" style={{ width: size, height: size, '--tc': ink(team?.color || '#1F55D6') }} aria-hidden="true">
       <Icon size={Math.round(size * (showCode ? 0.4 : 0.5))} strokeWidth={2.2} />
       {showCode && <b style={{ fontSize: Math.max(9, Math.round(size * 0.16)) }}>{code}</b>}
     </span>
@@ -51,7 +52,7 @@ export function leagueOf(name) {
 export function LeagueMark({ league, size = 36 }) {
   const L = leagueOf(league);
   return (
-    <span className="lmark" style={{ width: size, height: size, '--lc': L.color }} aria-hidden="true">
+    <span className="lmark" style={{ width: size, height: size, '--lc': ink(L.color) }} aria-hidden="true">
       <L.icon size={Math.round(size * 0.52)} strokeWidth={2.2} />
     </span>
   );

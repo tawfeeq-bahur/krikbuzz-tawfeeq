@@ -14,7 +14,7 @@ import { useRoomChat } from '../hooks/useRealDetail.js';
 import { winEstimate, projectedTotal } from '../lib/match.js';
 import { ago, fmtDate } from '../lib/format.js';
 import { demoInnings, realInnings } from '../lib/innings.js';
-import { Manhattan, Worm, RunSources, TopScorers, BowlingFigures, Partnerships, Dismissals, SERIES } from '../components/charts.jsx';
+import { Manhattan, Worm, RunSources, TopScorers, BowlingFigures, Partnerships, Dismissals, RateRace, Phases, SERIES } from '../components/charts.jsx';
 import { teamColors, inningsColor } from '../lib/teamColor.js';
 
 const num = (x) => (x === null || x === undefined ? '-' : x);
@@ -294,6 +294,8 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
     <Terminal v={v} innings={innings} seriesBy={seriesBy} cols={cols} innCols={innCols} hasBalls={hasBalls} />
     <h2 className="mc__h">More charts</h2>
     <div className="vizgrid vizgrid--2">
+      <RateRace innings={innings} maxOvers={maxOvers} target={v.target} colors={innCols} />
+      <Phases innings={innings} maxOvers={maxOvers} colors={innCols} />
       <Worm innings={innings} maxOvers={maxOvers} target={v.target} colors={innCols} />
       <Manhattan innings={innings} maxOvers={maxOvers} colors={innCols} />
       <TopScorers inn={active} />
@@ -310,14 +312,17 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
   const feed = mode === 'demo' ? <Commentary balls={m.balls} summaries={m.summaries} teams={Object.fromEntries((m.match?.teams || []).map((t) => [t.code, t]))} height={560} /> : null;
   const liveTab = v.state === 'live' ? (
     <div className="mc__live">
-      <BroadcastBoard v={v} inn={cur} lastBalls={last10} />
+      <div className="mc__col">
+        <BroadcastBoard v={v} inn={cur} lastBalls={last10} />
+        <RateRace innings={innings} maxOvers={maxOvers} target={v.target} colors={innCols} />
+      </div>
       {feed ? <section className="panel panel--flush"><header className="panel__head"><div><h2>Commentary</h2><p>Newest first</p></div></header>{feed}</section> : infoTab}
     </div>
   ) : infoTab;
 
   return (
     <div className="page page--mc">
-      <PageHeader back title="Match centre" />
+      <PageHeader back title={v.teams?.length > 1 ? `${v.teams[0].name} v ${v.teams[1].name}` : v.name || 'Match centre'} />
       <MatchHeader v={v} fresh={fresh} innings={innings} extra={extra} />
       <Tabs tabs={tabs} value={tabs.some((t) => t.id === view) ? view : 'live'} onChange={pickView} />
       <div id="mc-panel" role="tabpanel" aria-labelledby={`tab-${view}`} className="mc">

@@ -15,7 +15,6 @@ import AuthDialog from './components/AuthDialog.jsx';
 import NamePrompt from './components/NamePrompt.jsx';
 import { Logo, useToast } from './components/ui.jsx';
 import { AskFab, openAsk } from './components/AskKrik.jsx';
-import Backdrop from './components/Backdrop.jsx';
 import Stats from './pages/Stats.jsx';
 import Welcome from './pages/Welcome.jsx';
 import Home from './pages/Home.jsx';
@@ -189,7 +188,6 @@ export default function App() {
   if (needsChoice) {
     return (
       <div className="app app--bare">
-        <Backdrop />
         <Welcome current={mode} live={liveCount} onPick={pick} expired={mode === 'live' && !user} />
         <AuthDialog />
       </div>
@@ -232,12 +230,11 @@ export default function App() {
 
   return (
     <div className="app">
-      <Backdrop />
       <a href="#main" className="skip-link">Skip to content</a>
       <div className="sr-only" aria-live="polite" role="status">{announce}</div>
 
       <aside className="side" aria-label="Main">
-        <Link className="brand" to="/" aria-label="Krikbuzz home"><Logo size={26} /><span className="brand__word">Krikbuzz</span><span className={`brand__mode brand__mode--${mode}`}>{mode === 'demo' ? 'Sim' : 'Live'}</span></Link>
+        <Link className="brand" to="/" aria-label="Krikbuzz home"><Logo size={26} /><span className="brand__word">krikbuzz</span></Link>
         <nav className="nav" aria-label="Sections">
           <p className="nav__h">Watch</p>
           <ul>
@@ -267,7 +264,7 @@ export default function App() {
 
       <div className="frame">
         <header className="top">
-          <Link className="brand brand--top" to="/" aria-label="Krikbuzz home"><Logo size={24} /><span className="brand__word">Krikbuzz</span></Link>
+          <Link className="brand brand--top" to="/" aria-label="Krikbuzz home"><Logo size={24} /><span className="brand__word">krikbuzz</span></Link>
           <p className="top__title">{title}</p>
           <form className="top__search" role="search" onSubmit={search}>
             <Search size={16} aria-hidden="true" />

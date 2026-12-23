@@ -22,7 +22,7 @@ export function Sparkline({ values = [], slots, color, width = 140, height = 32,
       {Array.from({ length: n }, (_, i) => {
         const v = values[i];
         const x = i * (bw + gap);
-        if (v === undefined) return <rect key={i} x={x} y={height - 2} width={bw} height={2} rx={1} fill="rgba(255,214,150,.18)" />;
+        if (v === undefined) return <rect key={i} x={x} y={height - 2} width={bw} height={2} rx={1} fill="rgba(17, 26, 44, 0.20)" />;
         const h = Math.max(2, (v / max) * height);
         return <rect key={i} x={x} y={height - h} width={bw} height={h} rx={2} fill={color} opacity={i === values.length - 1 ? 1 : 0.55} />;
       })}

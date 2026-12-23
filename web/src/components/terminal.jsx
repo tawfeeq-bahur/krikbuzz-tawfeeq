@@ -4,9 +4,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { rolling, chasePulse } from '../lib/balls.js';
 
-const WK = '#FF5A5F';
-const GRID = 'rgba(255,214,150,.07)';
-const BASE = 'rgba(255,214,150,.22)';
+const WK = '#D42A3A';
+const GRID = 'rgba(17, 26, 44, 0.08)';
+const BASE = 'rgba(17, 26, 44, 0.24)';
 
 function useWidth() {
   const ref = useRef(null);
@@ -61,7 +61,7 @@ export function BallChart({ lanes, slots, target, projected, mode = 'ball', over
           {ticks.map((t) => <g key={t}><line x1={pad.l} x2={W - pad.r} y1={yt(t)} y2={yt(t)} stroke={t ? GRID : BASE} /><text x={W - pad.r + 8} y={yt(t) + 4} className="viz__axis">{Math.round(t)}</text></g>)}
           {Array.from({ length: overs + 1 }, (_, o) => (overs <= 10 || o % 5 === 0) && (
             <g key={o}>
-              <line x1={pad.l + o * 6 * gw} x2={pad.l + o * 6 * gw} y1={pad.t} y2={base} stroke="rgba(255,214,150,.1)" strokeDasharray="2 4" />
+              <line x1={pad.l + o * 6 * gw} x2={pad.l + o * 6 * gw} y1={pad.t} y2={base} stroke="rgba(17, 26, 44, 0.11)" strokeDasharray="2 4" />
               <text x={pad.l + o * 6 * gw} y={H - 8} textAnchor={o === 0 ? 'start' : o === overs ? 'end' : 'middle'} className="viz__axis">{o === 0 ? '0' : `${o} ov`}</text>
             </g>
           ))}
@@ -80,19 +80,19 @@ export function BallChart({ lanes, slots, target, projected, mode = 'ball', over
             if (!e.runs) return <rect key={`${l.key}${e.key}`} x={x} y={base - 2} width={bw} height={2} fill={l.color} opacity={0.45} />;
             return <rect key={`${l.key}${e.key}`} x={x} y={yb(e.runs)} width={e.extra ? Math.max(1, bw / 2) : bw} height={base - yb(e.runs)} rx={1.5} fill={l.color} opacity={e.four || e.six ? 1 : 0.5} />;
           }))}
-          {target ? <g><line x1={pad.l} x2={W - pad.r} y1={yt(target)} y2={yt(target)} stroke="#F5B529" strokeDasharray="5 5" /><rect x={W - pad.r + 2} y={yt(target) - 18} width={70} height={18} rx={5} fill="#F5B529" /><text x={W - pad.r + 37} y={yt(target) - 5} textAnchor="middle" className="term__tag">Target {target}</text></g> : null}
-          {projected ? <g><line x1={pad.l} x2={W - pad.r} y1={yt(projected)} y2={yt(projected)} stroke="#C4BAAE" strokeDasharray="2 4" /><rect x={W - pad.r + 2} y={yt(projected) + 2} width={70} height={18} rx={5} fill="#C4BAAE" /><text x={W - pad.r + 37} y={yt(projected) + 15} textAnchor="middle" className="term__tag">Proj {projected}</text></g> : null}
+          {target ? <g><line x1={pad.l} x2={W - pad.r} y1={yt(target)} y2={yt(target)} stroke="#E0531F" strokeDasharray="5 5" /><rect x={W - pad.r + 2} y={yt(target) - 18} width={70} height={18} rx={5} fill="#E0531F" /><text x={W - pad.r + 37} y={yt(target) - 5} textAnchor="middle" className="term__tag">Target {target}</text></g> : null}
+          {projected ? <g><line x1={pad.l} x2={W - pad.r} y1={yt(projected)} y2={yt(projected)} stroke="#5F6B80" strokeDasharray="2 4" /><rect x={W - pad.r + 2} y={yt(projected) + 2} width={70} height={18} rx={5} fill="#5F6B80" /><text x={W - pad.r + 37} y={yt(projected) + 15} textAnchor="middle" className="term__tag">Proj {projected}</text></g> : null}
           {lanes.map((l) => {
             const pts = [[pad.l, yt(0)], ...l.series.map((e) => [pad.l + (slotOf(e) + (e.agg ? 6 : 1)) * gw, yt(e.total)])];
             const last = pts[pts.length - 1];
             return (
               <g key={`line${l.key}`}>
                 <path d={pts.map((p, k) => `${k ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('')} fill="none" stroke={l.color} strokeWidth={2.4} strokeLinejoin="round" />
-                {l.series.length > 0 && <circle cx={last[0]} cy={last[1]} r={4.5} fill={l.color} stroke="#0A0807" strokeWidth={2} />}
+                {l.series.length > 0 && <circle cx={last[0]} cy={last[1]} r={4.5} fill={l.color} stroke="#FBFCFD" strokeWidth={2} />}
               </g>
             );
           })}
-          {hover !== null && <line x1={pad.l + (hover + 0.5) * gw} x2={pad.l + (hover + 0.5) * gw} y1={pad.t} y2={base} stroke="rgba(247,243,236,.35)" />}
+          {hover !== null && <line x1={pad.l + (hover + 0.5) * gw} x2={pad.l + (hover + 0.5) * gw} y1={pad.t} y2={base} stroke="rgba(17,26,44,.35)" />}
         </svg>
       )}
       {tip && (
@@ -137,7 +137,7 @@ export function Momentum({ lanes, slots }) {
   );
 }
 
-const heat = (e) => (e.wicket ? WK : e.six ? '#FFC948' : e.four ? '#F5B529' : !e.runs ? '#2a2420' : e.runs === 1 ? '#5a4a33' : e.runs === 2 ? '#7c6238' : '#9c7a3a');
+const heat = (e) => (e.wicket ? WK : e.six ? '#C2410C' : e.four ? '#F08A5D' : !e.runs ? '#E2E7EE' : e.runs === 1 ? '#C3CCD8' : e.runs === 2 ? '#93A1B5' : '#5F6B80');
 
 /** One dot per delivery, one row per innings. */
 export function HeatStrip({ lanes, slots }) {
@@ -157,12 +157,12 @@ export function HeatStrip({ lanes, slots }) {
               <g key={l.key}>
                 <text x={0} y={y + 4} className="viz__axis">{l.short}</text>
                 {l.series.map((e) => {
-                  if (e.agg) return <rect key={e.key} x={pad.l + slotOf(e) * gw + 1} y={y - r} width={6 * gw - 2} height={2 * r} rx={r} fill="none" stroke="rgba(255,214,150,.25)" strokeDasharray="2 3" />;
+                  if (e.agg) return <rect key={e.key} x={pad.l + slotOf(e) * gw + 1} y={y - r} width={6 * gw - 2} height={2 * r} rx={r} fill="none" stroke="rgba(17, 26, 44, 0.28)" strokeDasharray="2 3" />;
                   const s = slotOf(e);
                   const off = used.has(s) ? r * 0.6 : 0; used.add(s);
                   return <circle key={e.key} cx={pad.l + (s + 0.5) * gw + off} cy={y} r={e.legal === false ? r * 0.6 : r} fill={heat(e)} />;
                 })}
-                {Array.from({ length: slots }, (_, s) => s).filter((s) => !l.series.some((e) => slotOf(e) === s || (e.agg && s >= slotOf(e) && s < slotOf(e) + 6))).map((s) => <circle key={`x${s}`} cx={pad.l + (s + 0.5) * gw} cy={y} r={r} fill="none" stroke="rgba(255,214,150,.12)" strokeDasharray="2 3" />)}
+                {Array.from({ length: slots }, (_, s) => s).filter((s) => !l.series.some((e) => slotOf(e) === s || (e.agg && s >= slotOf(e) && s < slotOf(e) + 6))).map((s) => <circle key={`x${s}`} cx={pad.l + (s + 0.5) * gw} cy={y} r={r} fill="none" stroke="rgba(17, 26, 44, 0.13)" strokeDasharray="2 3" />)}
               </g>
             );
           })}
@@ -194,8 +194,8 @@ export function MatchPulse({ series, teams, chaseIdx, limitBalls, cols }) {
           <line x1={pad} x2={W - pad} y1={Y(50)} y2={Y(50)} stroke={BASE} strokeDasharray="2 4" />
           <path d={path(a.map((v) => 100 - v))} fill="none" stroke={cols[other]} strokeWidth={2} strokeDasharray="4 4" />
           <path d={path(a)} fill="none" stroke={cols[chaseIdx]} strokeWidth={2.4} />
-          <line x1={X(h)} x2={X(h)} y1={pad} y2={H - pad} stroke="rgba(247,243,236,.3)" />
-          <circle cx={X(h)} cy={Y(a[h])} r={4.5} fill={cols[chaseIdx]} stroke="#0A0807" strokeWidth={2} />
+          <line x1={X(h)} x2={X(h)} y1={pad} y2={H - pad} stroke="rgba(17,26,44,.3)" />
+          <circle cx={X(h)} cy={Y(a[h])} r={4.5} fill={cols[chaseIdx]} stroke="#FBFCFD" strokeWidth={2} />
         </svg>
       )}
       <div className="viz__tip pulse__tip" role="status">

@@ -7,10 +7,11 @@ import { teamArt } from '../lib/flags.js';
 import { Crest, isDemoTeam } from './crest.jsx';
 
 export function Logo({ size = 28 }) {
+  // A cricket ball: the accent, with its stitched seam.
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-      <path d="M10 6h14l-4 24L42 6h17L33 31l18 27H35L23 39l-3 19H6z" fill="#E8C477" />
-      <path d="M24 6h4l-4 24h-4z" fill="#F6E3B5" />
+    <svg width={size} height={size} viewBox="0 0 30 30" aria-hidden="true">
+      <circle cx="15" cy="15" r="13" fill="#E0531F" />
+      <path d="M9 4.8c3 3 3 17.4 0 20.4M21 4.8c-3 3-3 17.4 0 20.4" fill="none" stroke="rgba(255,255,255,.8)" strokeWidth="1.6" strokeDasharray="2.2 2" />
     </svg>
   );
 }

@@ -2,7 +2,6 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/bricolage-grotesque/opsz.css';
 import './app.css';
-import './backdrop.css';
 import './v3.css';
 import App from './App.jsx';
 import { AuthProvider } from './hooks/useAuth.jsx';

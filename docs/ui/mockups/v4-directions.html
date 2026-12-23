@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Krikbuzz v4: colour directions</title>
+<style>
+@font-face{font-family:'Bricolage Grotesque Variable';font-weight:200 800;src:url(fonts/bricolage-grotesque-latin-opsz-normal.woff2) format('woff2-variations')}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#2a2c30;font-family:'Bricolage Grotesque Variable',system-ui,sans-serif;font-optical-sizing:auto;padding:32px;color:#111}
+h1.doc{color:#fff;font-size:28px;margin-bottom:6px}
+p.doc{color:#c9ccd2;margin-bottom:28px;font-size:15px;max-width:900px}
+.dir{margin-bottom:48px}
+.dir>h2{color:#fff;font-size:22px;margin-bottom:4px}
+.dir>p{color:#c9ccd2;font-size:15px;margin-bottom:12px;max-width:1000px}
+.sw{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.sw span{display:grid;gap:4px;font-size:12px;color:#c9ccd2;width:96px}
+.sw i{display:block;height:40px;border-radius:6px;border:1px solid rgba(255,255,255,.15)}
+
+/* ---------- the frame, driven by variables ---------- */
+.f{width:1240px;height:780px;display:grid;grid-template-columns:220px 1fr;background:var(--bg);color:var(--t1);border-radius:12px;overflow:hidden;font-size:15px;line-height:22px;position:relative}
+.f .bgpat{position:absolute;inset:0;pointer-events:none;background:var(--pat,none)}
+.side{border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:18px;position:relative;background:var(--side)}
+.brand{display:flex;align-items:center;gap:10px;font-size:21px;font-weight:800;letter-spacing:-.035em}
+.brand svg{flex:none}
+.navh{font-size:13px;color:var(--t3);padding:0 10px}
+.nav a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;color:var(--t2);font-weight:600;text-decoration:none}
+.nav a.on{background:var(--sel);color:var(--t1);box-shadow:inset 3px 0 0 var(--acc)}
+.nav a b{width:16px;height:16px;border:2px solid currentColor;border-radius:4px;opacity:.7}
+.mode{margin-top:auto;font-size:13px;color:var(--t3);border-top:1px solid var(--line);padding-top:12px}
+.mode b{color:var(--t1);display:block;font-size:14px}
+.main{padding:18px 28px;display:flex;flex-direction:column;gap:14px;position:relative;min-width:0}
+.top{display:flex;align-items:center;gap:12px}
+.search{flex:1;max-width:420px;height:38px;border-radius:8px;border:1px solid var(--line);background:var(--surf);color:var(--t3);display:flex;align-items:center;padding:0 12px;font-size:14px}
+.top .sp{flex:1}
+.conn{font-size:13px;color:var(--t2)}
+.conn:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:6px}
+.btn{height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--line);display:inline-flex;align-items:center;font-weight:600;font-size:14px;color:var(--t1);background:var(--surf)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+.h1{font-size:28px;line-height:32px;font-weight:750;letter-spacing:-.025em}
+.sub{color:var(--t2);font-size:14px}
+.card{background:var(--surf);border:1px solid var(--line);border-radius:12px}
+.mh .row{display:grid;grid-template-columns:4px 40px 1fr 150px 120px;gap:14px;align-items:center;padding:12px 18px 12px 0}
+.mh .row+.row{border-top:1px solid var(--line)}
+.bar{height:36px;border-radius:0 3px 3px 0}
+.crest{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:12px;color:#fff}
+.nm b{font-size:18px;display:block}
+.nm small{color:var(--t3);font-size:13px}
+.nm small.bat{color:var(--acc2);font-weight:700}
+.sc{text-align:right}
+.sc b{font-size:30px;font-weight:800;letter-spacing:-.03em;display:block;line-height:32px}
+.sc small{color:var(--t3);font-size:13px}
+.spk{display:flex;gap:3px;align-items:flex-end;height:30px}
+.spk i{flex:1;border-radius:2px 2px 0 0}
+.mhf{display:flex;align-items:center;gap:18px;padding:12px 18px;border-top:1px solid var(--line)}
+.need{font-weight:750;color:var(--acc2);font-size:16px}
+.wb{flex:1;display:grid;gap:5px}
+.wb .l{display:flex;justify-content:space-between;font-size:13px;font-weight:700}
+.wb .l span:nth-child(2){color:var(--t3);font-weight:500}
+.wb .b{display:flex;gap:3px;height:7px}
+.wb .b i{border-radius:3px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.tabs span{padding:9px 14px;font-weight:600;color:var(--t2);font-size:14px;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs span.on{color:var(--t1);border-color:var(--acc)}
+.grid{display:grid;grid-template-columns:1.25fr 1fr;gap:14px;min-height:0;flex:1}
+.pnl{padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.pnl h3{font-size:16px;font-weight:700}
+.pnl h3 small{color:var(--t3);font-weight:500;font-size:13px;margin-left:6px}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th{color:var(--t3);font-weight:600;text-align:right;font-size:13px;padding:0 0 6px 8px}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+td{text-align:right;padding:6px 0 6px 8px;border-top:1px solid var(--line);color:var(--t2)}
+td:first-child{color:var(--t1);font-weight:600}
+tr.on td:first-child{color:var(--acc2)}
+.balls{display:flex;gap:6px}
+.balls i{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:13px;background:var(--raised);color:var(--t2)}
+.balls i.b4{background:transparent;border:1.5px solid var(--acc2);color:var(--acc2);width:28px;height:28px}
+.balls i.s{background:var(--acc2);color:var(--onacc2)}
+.balls i.w{background:var(--live);color:#fff}
+.legend{display:flex;gap:14px;font-size:13px;color:var(--t2)}
+.legend i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.phase{display:grid;grid-template-columns:90px 1fr 60px;gap:8px 10px;align-items:center;font-size:13px;color:var(--t2)}
+.phase .pb{display:flex;height:14px;gap:2px}
+.phase .pb i{border-radius:2px}
+.phase b{color:var(--t1);text-align:right;font-variant-numeric:tabular-nums}
+svg text{font-family:inherit}
+</style>
+</head>
+<body>
+<h1 class="doc">Krikbuzz v4: three colour directions</h1>
+<p class="doc">Same screen, same data, three palettes. The glowing gold ribbon is gone in all three: research lists "dark background plus decorative glow" as one of the strongest AI tells. Each colour has one job. Team colours belong to the data, the accent belongs to actions, red belongs to LIVE and wickets.</p>
+<div id="out"></div>
+
+<script>
+const DIRS = [
+  {
+    id: 'a', name: 'A. Floodlit pitch',
+    why: 'Built from cricket itself: the dark green of an outfield at night, the red of the ball for actions and LIVE, and pitch-tan for highlights. Green and red are complementary, so the accent pops without glow. The background carries faint mowing stripes, the one decoration that means "cricket ground".',
+    v: { bg: '#0D1511', side: '#0B120F', surf: '#141F19', raised: '#1D2A23', sel: '#1A2620', line: 'rgba(214,232,220,.10)', t1: '#EEF3EF', t2: '#B9C6BE', t3: '#8FA197', acc: '#D7383B', onacc: '#FFFFFF', acc2: '#E6D2A2', onacc2: '#1A140A', live: '#E5484D', ok: '#4CC38A',
+      pat: 'repeating-linear-gradient(90deg, rgba(120,170,130,.035) 0 90px, transparent 90px 180px)' },
+    teams: ['#5B9DFF', '#F29A4A'],
+    sw: [['#0D1511', 'Night outfield'], ['#141F19', 'Surface'], ['#D7383B', 'Ball red: actions, live'], ['#E6D2A2', 'Pitch tan: highlights'], ['#5B9DFF', 'Team A'], ['#F29A4A', 'Team B']],
+  },
+  {
+    id: 'b', name: 'B. Scorebook (light)',
+    why: 'A light theme like a printed scorecard or a newspaper sports page: cool off-white paper, navy ink for text and one signal orange for actions. Almost every AI-built app ships dark, so light reads as a deliberate choice. Best for long reading (scorecards, commentary) and daylight phone use.',
+    v: { bg: '#EDF0F4', side: '#E4E8EE', surf: '#FBFCFD', raised: '#E9EDF2', sel: '#DDE3EB', line: '#D5DBE3', t1: '#111A2C', t2: '#43506A', t3: '#5F6B80', acc: '#E0531F', onacc: '#FFFFFF', acc2: '#C2410C', onacc2: '#FFFFFF', live: '#D42A3A', ok: '#1F8A55' },
+    teams: ['#1F55D6', '#D97706'],
+    sw: [['#EDF0F4', 'Paper'], ['#FBFCFD', 'Surface'], ['#111A2C', 'Navy ink'], ['#E0531F', 'Signal orange: actions'], ['#1F55D6', 'Team A'], ['#D97706', 'Team B']],
+  },
+  {
+    id: 'c', name: 'C. Graphite broadcast',
+    why: 'The closest to today, minus the AI parts: neutral graphite instead of pure black, gold kept but flat (no glow, no ribbon), and greys tuned for contrast. Feels like a TV score graphic. The safest change if you like the gold.',
+    v: { bg: '#131518', side: '#101215', surf: '#1A1D21', raised: '#23272C', sel: '#22262B', line: 'rgba(230,234,240,.09)', t1: '#F1F2F4', t2: '#BCC1C9', t3: '#8F959E', acc: '#F2B233', onacc: '#1A1204', acc2: '#F2B233', onacc2: '#1A1204', live: '#F0434F', ok: '#3DD68C' },
+    teams: ['#4C8DFF', '#FF8A5B'],
+    sw: [['#131518', 'Graphite'], ['#1A1D21', 'Surface'], ['#F2B233', 'Gold: actions'], ['#F0434F', 'Live, wickets'], ['#4C8DFF', 'Team A'], ['#FF8A5B', 'Team B']],
+  },
+];
+
+const MUM = [12, 8, 15, 9, 14], CHN = [9, 13, 11, 8];
+const ball = (acc) => `<svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="${acc}"/><path d="M9 4.8c3 3 3 17.4 0 20.4M21 4.8c-3 3-3 17.4 0 20.4" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="1.6" stroke-dasharray="2.2 2"/></svg>`;
+
+function rrChart(d) {
+  // run rate vs required rate, per over, CHN chasing 59 in 5 overs (sample data)
+  const W = 470, H = 150, p = 20;
+  const crr = [9, 11, 11, 10.25];
+  const rrr = [11.8, 12.5, 13.5, 14.0];
+  const X = (i) => p + (i / 4) * (W - p * 2), Y = (v) => H - 20 - (v / 16) * (H - 36);
+  const line = (a) => a.map((v, i) => `${i ? 'L' : 'M'}${X(i + 1)},${Y(v)}`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%">
+    ${[0, 8, 16].map((t) => `<line x1="${p}" x2="${W - p}" y1="${Y(t)}" y2="${Y(t)}" stroke="${d.v.line}"/><text x="${W - p + 6}" y="${Y(t) + 4}" font-size="11" fill="${d.v.t3}">${t}</text>`).join('')}
+    ${[1, 2, 3, 4, 5].map((o) => `<text x="${X(o)}" y="${H - 4}" font-size="11" fill="${d.v.t3}" text-anchor="middle">${o}</text>`).join('')}
+    <path d="${line(rrr)}" fill="none" stroke="${d.v.t2}" stroke-width="2" stroke-dasharray="5 4"/>
+    <path d="${line(crr)}" fill="none" stroke="${d.teams[1]}" stroke-width="2.4"/>
+    <circle cx="${X(4)}" cy="${Y(crr[3])}" r="4.5" fill="${d.teams[1]}" stroke="${d.v.surf}" stroke-width="2"/>
+    <text x="${X(4)}" y="${Y(rrr[3]) - 10}" font-size="12" font-weight="700" fill="${d.v.t1}" text-anchor="end">Gap 3.75 an over</text>
+  </svg>`;
+}
+
+function frame(d) {
+  const t = d.teams;
+  const spk = (a, c) => `<div class="spk">${[0, 1, 2, 3, 4].map((i) => `<i style="height:${a[i] !== undefined ? 6 + a[i] * 1.5 : 2}px;background:${a[i] !== undefined ? c : d.v.line};opacity:${i === a.length - 1 ? 1 : .6}"></i>`).join('')}</div>`;
+  return `<div class="f" style="${Object.entries(d.v).map(([k, x]) => `--${k}:${x}`).join(';')}">
+  <div class="bgpat"></div>
+  <aside class="side">
+    <div class="brand">${ball(d.v.acc)}krikbuzz</div>
+    <div class="nav"><p class="navh">Watch</p><a><b></b>Home</a><a><b></b>Matches</a><a class="on"><b></b>Match centre</a></div>
+    <div class="nav"><p class="navh">Play</p><a><b></b>Predict</a><a><b></b>Leaderboard</a><a><b></b>Players</a><a><b></b>Standings</a></div>
+    <div class="mode">Watching<b>Simulator, fictional teams</b></div>
+  </aside>
+  <main class="main">
+    <div class="top"><div class="search">Search teams, players, leagues</div><span class="sp"></span><span class="conn">Live, 128 watching</span><span class="btn">Ask</span><span class="btn pri">Predict over 5</span></div>
+    <div><div class="h1">Mumbai Monsoons v Chennai Cyclones</div><div class="sub">Krikbuzz Blitz League, match 116. Marina Arena, Chennai. Chennai chose to bowl.</div></div>
+    <div class="card mh">
+      <div class="row"><i class="bar" style="background:${t[0]}"></i><span class="crest" style="background:${t[0]}">MUM</span><span class="nm"><b>Mumbai Monsoons</b><small>1st innings</small></span>${spk(MUM, t[0])}<span class="sc"><b>58/3</b><small>5.0 ov, RR 11.60</small></span></div>
+      <div class="row"><i class="bar" style="background:${t[1]}"></i><span class="crest" style="background:${t[1]}">CHN</span><span class="nm"><b>Chennai Cyclones</b><small class="bat">Batting now</small></span>${spk(CHN, t[1])}<span class="sc"><b>41/2</b><small>3.4 ov, RR 11.18</small></span></div>
+      <div class="mhf"><span class="need">CHN need 18 from 8 balls</span><div class="wb"><div class="l"><span style="color:${d.v.t1}">MUM 36%</span><span>Win chance from the run rate</span><span style="color:${d.v.t1}">CHN 64%</span></div><div class="b"><i style="width:36%;background:${t[0]}"></i><i style="width:64%;background:${t[1]}"></i></div></div></div>
+    </div>
+    <div class="tabs"><span class="on">Live</span><span>Scorecard</span><span>Overs</span><span>Charts</span><span>Commentary</span><span>Chat</span><span>Info</span></div>
+    <div class="grid">
+      <div class="card pnl">
+        <table><thead><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead>
+        <tbody><tr class="on"><td>Arjun Raghavan *</td><td>18</td><td>9</td><td>2</td><td>1</td><td>200.0</td></tr><tr><td>Karthik Iyer</td><td>11</td><td>8</td><td>1</td><td>0</td><td>137.5</td></tr></tbody></table>
+        <table><thead><tr><th>Bowler</th><th>O</th><th>R</th><th>W</th><th>Econ</th></tr></thead>
+        <tbody><tr class="on"><td>Om Patil *</td><td>0.4</td><td>8</td><td>0</td><td>12.00</td></tr><tr><td>Imran Qureshi</td><td>1.0</td><td>13</td><td>1</td><td>13.00</td></tr></tbody></table>
+        <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:13px;color:${d.v.t2};font-weight:600">Last 10 balls</span><div class="balls"><i>2</i><i>•</i><i class="w">W</i><i class="b4">4</i><i class="s">6</i><i>•</i><i>1</i><i>•</i><i class="s">6</i><i>1</i></div></div>
+      </div>
+      <div class="card pnl">
+        <h3>Run rate against required rate<small>per over</small></h3>
+        <div class="legend"><span><i style="background:${t[1]}"></i>CHN run rate</span><span><i style="background:${d.v.t2}"></i>Required</span></div>
+        ${rrChart(d)}
+        <h3>Phases<small>runs and wickets</small></h3>
+        <div class="phase">
+          <span>Powerplay</span><span class="pb"><i style="width:62%;background:${t[0]}"></i><i style="width:38%;background:${t[1]}"></i></span><b>23 v 22</b>
+          <span>Middle</span><span class="pb"><i style="width:55%;background:${t[0]}"></i><i style="width:45%;background:${t[1]}"></i></span><b>35 v 19</b>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>`;
+}
+
+document.getElementById('out').innerHTML = DIRS.map((d) => `<section class="dir" id="${d.id}">
+  <h2>${d.name}</h2><p>${d.why}</p>
+  <div class="sw">${d.sw.map(([c, n]) => `<span><i style="background:${c}"></i>${n}<br>${c}</span>`).join('')}</div>
+  ${frame(d)}
+</section>`).join('');
+</script>
+</body>
+</html>

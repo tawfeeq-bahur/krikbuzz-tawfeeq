@@ -4,11 +4,11 @@
 import { winEstimate } from '../lib/match.js';
 import { useEffect, useRef, useState } from 'react';
 
-export const SERIES = ['#C3923E', '#3FA9C4'];
-export const WICKET = '#E0607A';
-const SURFACE = '#34020A';
-const GRID = 'rgba(214,132,80,.14)';
-const AXIS = '#9C8F8E';
+export const SERIES = ['#1F55D6', '#D97706'];
+export const WICKET = '#D42A3A';
+const SURFACE = '#FBFCFD';
+const GRID = 'rgba(17, 26, 44, 0.15)';
+const AXIS = '#5F6B80';
 
 const ballsOf = (overs) => {
   const [w, p = '0'] = String(overs ?? 0).split('.');
@@ -107,7 +107,7 @@ export function Manhattan({ innings, maxOvers, colors = SERIES }) {
       <div className="viz__plot viz__plot--fill" ref={ref} onPointerLeave={() => setTip(null)}>
         {W > 0 && (
           <svg width={W} height={H} aria-hidden="true">
-            {ticks.map((t) => <g key={t}><line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke={t ? GRID : 'rgba(232,196,119,.22)'} /><text x={pad.l - 8} y={y(t) + 4} textAnchor="end" className="viz__axis">{t}</text></g>)}
+            {ticks.map((t) => <g key={t}><line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke={t ? GRID : 'rgba(17, 26, 44, 0.24)'} /><text x={pad.l - 8} y={y(t) + 4} textAnchor="end" className="viz__axis">{t}</text></g>)}
             {Array.from({ length: n }, (_, o) => {
               const gx = pad.l + o * gw + (gw - inner) / 2;
               return (
@@ -171,10 +171,10 @@ export function Worm({ innings, maxOvers, target, colors = SERIES }) {
         onPointerLeave={() => setHover(null)}>
         {W > 0 && (
           <svg width={W} height={H} aria-hidden="true">
-            {yTicks.map((t) => <g key={t}><line x1={pad.l} x2={W - pad.r} y1={Y(t)} y2={Y(t)} stroke={t ? GRID : 'rgba(232,196,119,.22)'} /><text x={pad.l - 8} y={Y(t) + 4} textAnchor="end" className="viz__axis">{t}</text></g>)}
+            {yTicks.map((t) => <g key={t}><line x1={pad.l} x2={W - pad.r} y1={Y(t)} y2={Y(t)} stroke={t ? GRID : 'rgba(17, 26, 44, 0.24)'} /><text x={pad.l - 8} y={Y(t) + 4} textAnchor="end" className="viz__axis">{t}</text></g>)}
             {Array.from({ length: n + 1 }, (_, o) => (n <= 10 || o % 5 === 0) && <text key={o} x={X(o)} y={H - 6} textAnchor="middle" className="viz__axis">{o}</text>)}
             {target ? <g><line x1={pad.l} x2={W - pad.r} y1={Y(target)} y2={Y(target)} stroke={AXIS} strokeDasharray="3 4" /><text x={pad.l + 4} y={Y(target) - 6} className="viz__axis">Target {target}</text></g> : null}
-            {hover !== null && <line x1={X(hover)} x2={X(hover)} y1={pad.t} y2={pad.t + ih} stroke="rgba(246,243,238,.35)" />}
+            {hover !== null && <line x1={X(hover)} x2={X(hover)} y1={pad.t} y2={pad.t + ih} stroke="rgba(17, 26, 44, 0.39)" />}
             {series.map((s, i) => <path key={s.inn.key} d={line(s.pts)} fill="none" stroke={colors[s.inn.__i]} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />)}
             {series.map((s) => s.wk.map((p) => <circle key={`${s.inn.key}${p.w.wicket}`} cx={X(p.x)} cy={Y(p.y)} r={4.5} fill={WICKET} stroke={SURFACE} strokeWidth={2} />))}
             {hover !== null && series.map((s, i) => s.pts[hover] && <circle key={i} cx={X(s.pts[hover].x)} cy={Y(s.pts[hover].y)} r={4} fill={colors[s.inn.__i]} stroke={SURFACE} strokeWidth={2} />)}
@@ -302,10 +302,10 @@ export function PointsTrend({ history }) {
         {W > 0 && (
           <svg width={W} height={H} aria-hidden="true">
             <defs><linearGradient id="pt-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={SERIES[0]} stopOpacity=".28" /><stop offset="1" stopColor={SERIES[0]} stopOpacity="0" /></linearGradient></defs>
-            {[0, max / 2, max].map((t) => <g key={t}><line x1={pad.l} x2={W - pad.r} y1={Y(t)} y2={Y(t)} stroke={t ? GRID : 'rgba(232,196,119,.22)'} /><text x={pad.l - 8} y={Y(t) + 4} textAnchor="end" className="viz__axis">{t}</text></g>)}
+            {[0, max / 2, max].map((t) => <g key={t}><line x1={pad.l} x2={W - pad.r} y1={Y(t)} y2={Y(t)} stroke={t ? GRID : 'rgba(17, 26, 44, 0.24)'} /><text x={pad.l - 8} y={Y(t) + 4} textAnchor="end" className="viz__axis">{t}</text></g>)}
             <path d={area} fill="url(#pt-fill)" />
             <path d={d} fill="none" stroke={SERIES[0]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-            {hp && <><line x1={X(hp.i)} x2={X(hp.i)} y1={pad.t} y2={pad.t + ih} stroke="rgba(246,243,238,.35)" /><circle cx={X(hp.i)} cy={Y(hp.y)} r={5} fill={SERIES[0]} stroke={SURFACE} strokeWidth={2} /></>}
+            {hp && <><line x1={X(hp.i)} x2={X(hp.i)} y1={pad.t} y2={pad.t + ih} stroke="rgba(17, 26, 44, 0.39)" /><circle cx={X(hp.i)} cy={Y(hp.y)} r={5} fill={SERIES[0]} stroke={SURFACE} strokeWidth={2} /></>}
             <text x={pad.l} y={H - 6} className="viz__axis">Oldest</text>
             <text x={W - pad.r} y={H - 6} textAnchor="end" className="viz__axis">Latest</text>
           </svg>
@@ -329,7 +329,7 @@ export function CallsRing({ exact, near, missed }) {
     <VizCard title="How your calls landed" sub={`${total} scored predictions`}>
       <div className="ring">
         <svg width="180" height="180" viewBox="0 0 180 180" aria-hidden="true">
-          <circle cx="90" cy="90" r={R} fill="none" stroke="rgba(232,196,119,.08)" strokeWidth="16" />
+          <circle cx="90" cy="90" r={R} fill="none" stroke="rgba(17, 26, 44, 0.09)" strokeWidth="16" />
           {parts.map((p) => {
             const len = (p.v / total) * C;
             const el = <circle key={p.id} cx="90" cy="90" r={R} fill="none" stroke={p.color} strokeWidth={hover === p.id ? 20 : 16} strokeDasharray={`${Math.max(0, len - gap)} ${C}`} strokeDashoffset={-off} transform="rotate(-90 90 90)" onPointerEnter={() => setHover(p.id)} onPointerLeave={() => setHover(null)} style={{ transition: 'stroke-width .12s' }} />;
@@ -365,7 +365,7 @@ export function ChaseCard({ v, colors = SERIES }) {
     <VizCard title="Chase" sub={`${bat.short || bat.name} need ${need} from ${left}`}>
       <div className="chase">
         <svg width="150" height="150" viewBox="0 0 150 150" role="img" aria-label={`${v.runs} of ${v.target} scored, ${need} needed`}>
-          <circle cx="75" cy="75" r={R} fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="12" />
+          <circle cx="75" cy="75" r={R} fill="none" stroke="rgba(17, 26, 44, .08)" strokeWidth="12" />
           <circle cx="75" cy="75" r={R} fill="none" stroke={batCol} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${C * done} ${C}`} transform="rotate(-90 75 75)" />
           <text x="75" y="76" textAnchor="middle" className="ring__big">{need}</text>
           <text x="75" y="96" textAnchor="middle" className="viz__axis">to win</text>
@@ -544,5 +544,91 @@ export function InningsSides({ inn, batTeam, bowlTeam, batColor, bowlColor, limi
         </section>
       </div>
     </figure>
+  );
+}
+
+/** Run rate after each over for every innings, plus the rate the chasing side needs. */
+export function RateRace({ innings, maxOvers, target, colors = SERIES }) {
+  const [ref, W] = useSize();
+  const [tip, setTip] = useState(null);
+  const n = Math.max(maxOvers || 5, ...innings.map((i) => i.overRuns?.length || 0));
+  const lines = innings.map((inn, k) => {
+    let cum = 0;
+    // An unfinished last over counts by the balls bowled in it, so 25 off 1.3 overs reads 16.67.
+    const balls = inn.total?.overs !== undefined ? ballsOf(inn.total.overs) : null;
+    const runs = inn.overRuns || [];
+    return { inn, k, pts: runs.map((r, o) => {
+      cum += r;
+      const b = o === runs.length - 1 && balls ? Math.min(balls, (o + 1) * 6) : (o + 1) * 6;
+      return { o, v: b ? (cum * 6) / b : 0, cum, b };
+    }) };
+  }).filter((l) => l.pts.length);
+  const chase = target && innings.length > 1 && maxOvers ? lines.find((l) => l.k === innings.length - 1) : null;
+  const req = chase ? [{ o: -1, v: target / maxOvers }, ...chase.pts.filter((p) => p.b < maxOvers * 6).map((p) => ({ o: p.o, v: Math.max(0, ((target - p.cum) * 6) / (maxOvers * 6 - p.b)) }))] : [];
+  const H = 200; const pad = { l: 28, r: 12, t: 14, b: 24 };
+  const iw = Math.max(0, W - pad.l - pad.r); const ih = H - pad.t - pad.b;
+  const max = niceMax(Math.max(8, ...lines.flatMap((l) => l.pts.map((p) => p.v)), ...req.map((p) => p.v)), 4);
+  const X = (o) => pad.l + ((o + 1) / n) * iw; const Y = (v) => pad.t + ih - (Math.min(v, max) / max) * ih;
+  const path = (pts) => pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.o)},${Y(p.v)}`).join('');
+  const lastReq = req[req.length - 1]; const lastCh = chase?.pts[chase.pts.length - 1];
+  const gap = chase && lastReq && lastCh ? lastReq.v - lastCh.v : null;
+  return (
+    <VizCard title="Run rate against required rate" sub={chase ? 'Runs per over, after each over' : 'Runs per over, after each over. The required rate appears in the chase.'}
+      legend={<Legend items={[...lines.map((l) => ({ label: l.inn.short, color: colors[l.k] })), ...(chase ? [{ label: 'Required', color: AXIS }] : [])]} />}
+      table={<table className="sr-only"><caption>Run rate by over</caption><thead><tr><th>Over</th>{lines.map((l) => <th key={l.inn.key}>{l.inn.short}</th>)}{chase && <th>Required</th>}</tr></thead><tbody>{Array.from({ length: n }, (_, o) => <tr key={o}><td>{o + 1}</td>{lines.map((l) => <td key={l.inn.key}>{l.pts[o] ? l.pts[o].v.toFixed(2) : '-'}</td>)}{chase && <td>{req.find((p) => p.o === o)?.v.toFixed(2) ?? '-'}</td>}</tr>)}</tbody></table>}>
+      <div className="viz__plot" ref={ref} onPointerLeave={() => setTip(null)}>
+        {W > 0 && (
+          <svg width={W} height={H} aria-hidden="true">
+            {[0, max / 2, max].map((t) => <g key={t}><line x1={pad.l} x2={W - pad.r} y1={Y(t)} y2={Y(t)} stroke={t ? GRID : 'rgba(17, 26, 44, 0.24)'} /><text x={pad.l - 8} y={Y(t) + 4} textAnchor="end" className="viz__axis">{t}</text></g>)}
+            {Array.from({ length: n }, (_, o) => <text key={o} x={X(o)} y={H - 6} textAnchor="middle" className="viz__axis">{o + 1}</text>)}
+            {req.length > 1 && <path d={path(req)} fill="none" stroke={AXIS} strokeWidth={2} strokeDasharray="5 4" />}
+            {lines.map((l) => <path key={l.inn.key} d={path(l.pts)} fill="none" stroke={colors[l.k]} strokeWidth={2} />)}
+            {lines.map((l) => { const p = l.pts[l.pts.length - 1]; return <circle key={l.inn.key} cx={X(p.o)} cy={Y(p.v)} r={4.5} fill={colors[l.k]} stroke={SURFACE} strokeWidth={2} />; })}
+            {gap !== null && gap > 0.05 && <text x={Math.min(X(lastCh.o), W - pad.r)} y={Math.max(12, Y(Math.max(lastReq.v, lastCh.v)) - 10)} textAnchor="end" className="viz__note">{`${chase.inn.short} ${gap.toFixed(2)} an over behind`}</text>}
+            {Array.from({ length: n }, (_, o) => (
+              <rect key={o} x={pad.l + (o / n) * iw} y={pad.t} width={iw / n} height={ih} fill="transparent"
+                onPointerEnter={() => setTip({ x: Math.min(W - 160, Math.max(0, X(o) - 80)), y: 0, title: `After over ${o + 1}`, rows: [...lines.map((l) => ({ label: l.inn.short, color: colors[l.k], value: l.pts[o] ? l.pts[o].v.toFixed(2) : '-' })), ...(chase ? [{ label: 'Required', color: AXIS, value: req.find((p) => p.o === o)?.v.toFixed(2) ?? '-' }] : [])] })} />
+            ))}
+          </svg>
+        )}
+        <Tip tip={tip} />
+      </div>
+    </VizCard>
+  );
+}
+
+/** Runs and wickets in the opening, middle and closing overs, side by side for each innings. */
+export function Phases({ innings, maxOvers, colors = SERIES }) {
+  const n = maxOvers || Math.max(5, ...innings.map((i) => i.overRuns?.length || 0));
+  const pp = Math.max(1, Math.round(n * 0.3)); const end = Math.max(1, Math.round(n * 0.3));
+  const phases = [['Opening', 0, pp], ['Middle', pp, n - end], ['Closing', n - end, n]].filter(([, a, b]) => b > a);
+  const rows = phases.map(([name, a, b]) => ({
+    name, label: b - a === 1 ? `Over ${a + 1}` : `Overs ${a + 1}-${b}`,
+    sides: innings.map((inn, k) => {
+      const played = (inn.overRuns || []).slice(a, b);
+      return { k, inn, runs: played.reduce((s, r) => s + r, 0), wk: inn.fow.filter((w) => { const o = wicketOver(w); return o >= a && o < b; }).length, played: played.length };
+    }),
+  }));
+  const max = Math.max(1, ...rows.flatMap((r) => r.sides.map((s) => s.runs)));
+  return (
+    <VizCard title="Runs by phase" sub="Opening, middle and closing overs, with wickets lost"
+      legend={<Legend items={innings.map((inn, k) => ({ label: inn.short, color: colors[k] }))} />}
+      table={<table className="sr-only"><caption>Runs by phase</caption><thead><tr><th>Phase</th>{innings.map((i) => <th key={i.key}>{i.short}</th>)}</tr></thead><tbody>{rows.map((r) => <tr key={r.name}><td>{r.name}</td>{r.sides.map((s) => <td key={s.k}>{s.played ? `${s.runs}/${s.wk}` : '-'}</td>)}</tr>)}</tbody></table>}>
+      <div className="phases" aria-hidden="true">
+        {rows.map((r) => (
+          <div className="phases__row" key={r.name}>
+            <div className="phases__lab"><b>{r.name}</b><span>{r.label}</span></div>
+            <div className="phases__bars">
+              {r.sides.map((s) => (
+                <div className="phases__bar" key={s.k}>
+                  <span className="phases__track"><i style={{ width: s.played ? `${Math.max(2, (s.runs / max) * 100)}%` : 0, background: colors[s.k] }} /></span>
+                  <b className="num">{s.played ? `${s.runs}/${s.wk}` : 'to come'}</b>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </VizCard>
   );
 }
