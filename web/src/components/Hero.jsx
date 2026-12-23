@@ -76,7 +76,7 @@ export default function Hero({ rows, onWatch }) {
             <article key={s.id} className={`hero__s ${k === i ? 'is-on' : ''}`} aria-roledescription="slide" aria-label={`${k + 1} of ${n}: ${s.a} v ${s.b}`} aria-hidden={k !== i}>
               <picture>
                 <source media="(max-width: 700px)" srcSet={`/hero/${s.img}-m.webp`} />
-                <img src={`/hero/${s.img}-d.webp`} alt="" loading={k ? 'lazy' : 'eager'} decoding="async" />
+                <img src={`/hero/${s.img}-d.webp`} alt="" loading="eager" fetchPriority={k ? 'low' : 'high'} decoding="async" />
               </picture>
               <div className="hero__txt">
                 <p className="hero__tags">{live ? <span className="hero__live"><i />Live</span> : <span className="hero__live hero__live--off">Result</span>}<span className="hero__sim">Simulated</span></p>

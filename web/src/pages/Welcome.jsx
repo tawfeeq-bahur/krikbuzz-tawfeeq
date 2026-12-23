@@ -31,7 +31,7 @@ export default function Welcome({ onPick, current, live, expired }) {
           <span className="choice__icon"><PlayCircle size={22} aria-hidden="true" /></span>
           <span className="choice__body">
             <b>Demo simulator</b>
-            <span>A fictional five-over match that never stops: a ball every few seconds, over-by-over predictions, chat and Ask Krik.</span>
+            <span>Simulated T20 and 50-over matches that never stop: a ball every few seconds, over-by-over predictions, chat and Ask Krik.</span>
             <span className="choice__meta"><span className="ok"><Check size={14} aria-hidden="true" />No account needed to watch</span></span>
           </span>
           <ChevronRight size={20} className="muted" aria-hidden="true" />
