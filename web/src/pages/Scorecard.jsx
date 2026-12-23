@@ -45,7 +45,8 @@ function insights(innings, v) {
 }
 
 const TABS = [
-  { id: 'live', label: 'Live' }, { id: '3d', label: '3D view' }, { id: 'card', label: 'Scorecard' }, { id: 'overs', label: 'Overs' },
+  // The 3D view is switched off for now; its code stays in components/Ground3D.jsx.
+  { id: 'live', label: 'Live' }, { id: 'card', label: 'Scorecard' }, { id: 'overs', label: 'Overs' },
   { id: 'charts', label: 'Charts' }, { id: 'ground', label: 'Ground' }, { id: 'commentary', label: 'Commentary' }, { id: 'chat', label: 'Chat' }, { id: 'info', label: 'Info' },
 ];
 const ALIAS = { summary: 'live' };

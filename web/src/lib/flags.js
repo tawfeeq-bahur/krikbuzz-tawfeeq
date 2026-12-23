@@ -1,4 +1,4 @@
-// Team artwork. National sides get a crisp flag from flagcdn.com (free, no key),
+// Team artwork. National sides get their flag, stored in /public/flags (from flagcdn.com, compressed),
 // franchise sides use the logo CricketData.org sends, everything else falls back to initials.
 const NATIONS = {
   india: 'in', pakistan: 'pk', australia: 'au', england: 'gb-eng', 'new zealand': 'nz', 'south africa': 'za',
@@ -21,7 +21,7 @@ export function flagCode(name) {
 /** Best image URL for a team, or null for initials. */
 export function teamArt(team, px = 80) {
   const code = flagCode(team?.name);
-  if (code) return { src: `https://flagcdn.com/w${px <= 40 ? 80 : 160}/${code}.png`, kind: 'flag' };
+  if (code) return { src: `/flags/${code}.webp`, kind: 'flag' };
   const img = team?.img;
   // CricketData returns a generic placeholder (…/0.png) for teams it has no logo for.
   if (img && !/\/0\.png|placeholder/i.test(img)) return { src: img, kind: 'logo' };

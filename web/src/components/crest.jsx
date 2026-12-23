@@ -1,3 +1,4 @@
+import { flagCode } from '../lib/flags.js';
 import { ink } from '../lib/teamColor.js';
 // Badges for the simulator's fictional sides and leagues. Drawn here, so every demo team has
 // a logo without fetching anyone's artwork. Real teams keep their flag, their CricketData
@@ -24,6 +25,9 @@ const hash = (s) => [...String(s || '')].reduce((a, c) => (a * 31 + c.charCodeAt
 export const isDemoTeam = (team) => !!(team?.color && team?.code && !team?.img);
 
 export function Crest({ team, size = 40 }) {
+  // A simulator side named after a country (India, Sri Lanka...) wears that country's flag.
+  const flag = flagCode(team?.name);
+  if (flag) return <span className="logo logo--flag" style={{ width: size, height: size }} aria-hidden="true"><img src={`/flags/${flag}.webp`} alt="" width={size} height={size} /></span>;
   const nick = String(team?.name || '').trim().split(/\s+/).pop().toLowerCase();
   const Icon = BY_NICK[nick] || SPARE[hash(team?.name) % SPARE.length];
   const code = team?.code || team?.short || '';
