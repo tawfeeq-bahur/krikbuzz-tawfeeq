@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Krikbuzz Live, design v2 mockups</title>
+<style>
+:root{
+  --bg:#050404; --s1:rgba(18,15,12,.92); --s2:#14110E; --s3:#1C1814; --line:rgba(255,214,150,.09); --line2:rgba(255,214,150,.16);
+  --gold:#F5B529; --gold-t:rgba(245,181,41,.12); --t1:#F7F3EC; --t2:#C4BAAE; --t3:#8E8478;
+  --A:#4C8DFF; --A-t:rgba(76,141,255,.14); --B:#FF8A5B; --B-t:rgba(255,138,91,.14);
+  --wk:#FF5A5F; --ok:#3DD68C;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#2a2724;font-family:Inter,"Segoe UI",system-ui,sans-serif;color:var(--t1);font-size:14px;line-height:20px;-webkit-font-smoothing:antialiased;padding:40px;display:grid;gap:40px;justify-content:center}
+.num{font-variant-numeric:tabular-nums}
+.frame{position:relative;overflow:hidden;background:var(--bg);border-radius:18px;display:grid}
+.frame--desk{width:1440px;grid-template-columns:232px 1fr}
+.frame--phone{width:390px}
+/* ribbons */
+.rib{position:absolute;pointer-events:none;inset:0;z-index:0}
+.frame>*:not(.rib):not(.anno){position:relative;z-index:1}
+/* sidebar */
+.side{border-right:1px solid var(--line);padding:22px 14px;display:flex;flex-direction:column;gap:4px;background:rgba(5,4,4,.6)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;padding:0 10px 18px}
+.brand i{font-style:normal;color:var(--gold);font-size:24px;font-weight:900}
+.nav-h{color:var(--t3);font-size:12px;font-weight:600;padding:14px 10px 6px}
+.nav{display:flex;align-items:center;gap:12px;height:38px;padding:0 10px;border-radius:9px;color:var(--t2);font-weight:550}
+.nav.on{background:linear-gradient(90deg,rgba(245,181,41,.16),rgba(245,181,41,.02));color:var(--gold);box-shadow:inset 2px 0 0 var(--gold)}
+.nav b{margin-left:auto;width:7px;height:7px;border-radius:50%;background:var(--wk)}
+.ico{width:16px;height:16px;border:1.6px solid currentColor;border-radius:4px;opacity:.85}
+/* top */
+.main{display:flex;flex-direction:column;min-width:0}
+.top{height:60px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:16px;padding:0 32px}
+.top h4{font-size:16px;font-weight:700}
+.search{margin-left:auto;width:340px;height:38px;border:1px solid var(--line2);border-radius:10px;color:var(--t3);display:flex;align-items:center;padding:0 14px;font-size:13px}
+.chip{height:30px;padding:0 12px;border-radius:99px;border:1px solid var(--line2);display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--t2)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.av{width:34px;height:34px;border-radius:50%;background:#2a2116;border:1px solid rgba(245,181,41,.5);color:var(--gold);display:grid;place-items:center;font-size:12px;font-weight:800}
+.content{padding:24px 32px 36px;display:flex;flex-direction:column;gap:22px}
+.crumb{color:var(--t3);font-size:13px;font-weight:550}
+.crumb b{color:var(--t2)}
+
+/* ===== match header: the two-team board ===== */
+.mh{border:1px solid var(--line2);border-radius:16px;background:linear-gradient(180deg,rgba(22,18,14,.95),rgba(10,8,7,.95));overflow:hidden}
+.mh__top{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line);font-size:13px;color:var(--t2);font-weight:600}
+.live{height:22px;padding:0 9px;border-radius:6px;background:var(--wk);color:#fff;font-size:11px;font-weight:800;letter-spacing:.06em;display:inline-flex;align-items:center;gap:6px}
+.live:before{content:'';width:6px;height:6px;border-radius:50%;background:#fff}
+.mh__top small{color:var(--t3);font-weight:500;font-size:13px}
+.mh__top .r{margin-left:auto;color:var(--t3);font-weight:500}
+.mh__body{display:grid;grid-template-columns:1fr 280px}
+.teams{padding:6px 0}
+.trow{display:grid;grid-template-columns:4px 48px 1fr auto;align-items:center;gap:0 16px;padding:12px 20px 12px 0}
+.trow .bar{height:44px;border-radius:0 4px 4px 0}
+.crest{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:12px;letter-spacing:.05em;color:#fff;border:2px solid rgba(255,255,255,.25)}
+.tname b{display:block;font-size:18px;font-weight:700;line-height:24px}
+.tname small{color:var(--t3);font-size:13px}
+.tname .bat{color:var(--gold);font-weight:600}
+.tscore{text-align:right}
+.tscore b{font-size:36px;line-height:40px;font-weight:800;letter-spacing:-.03em}
+.tscore small{display:block;color:var(--t3);font-size:13px}
+.trow.dim .tscore b{color:var(--t2);font-size:28px}
+.trow + .trow{border-top:1px solid var(--line)}
+.eq{padding:16px 20px;border-left:1px solid var(--line);display:flex;flex-direction:column;justify-content:center;gap:12px}
+.eq__need{font-size:15px;line-height:21px;font-weight:600}
+.eq__need b{color:var(--gold)}
+.eq dl{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.eq dt{color:var(--t3);font-size:11px;font-weight:600}
+.eq dd{font-size:17px;font-weight:750}
+.win{padding:14px 20px 16px;border-top:1px solid var(--line)}
+.win__h{display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:8px}
+.win__h span:nth-child(2){color:var(--t3);font-weight:600}
+.win__bar{display:flex;height:8px;border-radius:8px;overflow:hidden;gap:3px}
+.win__note{margin-top:7px;font-size:11px;color:var(--t3)}
+
+/* ===== tabs ===== */
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line)}
+.tab{height:44px;padding:0 16px;display:flex;align-items:center;font-size:12px;font-weight:700;letter-spacing:.09em;color:var(--t3);position:relative}
+.tab.on{color:var(--t1)}
+.tab.on:after{content:'';position:absolute;left:12px;right:12px;bottom:-1px;height:2px;background:var(--gold);box-shadow:0 0 10px rgba(245,181,41,.6)}
+
+/* ===== LIVE tab: tables on the left, feed on the right ===== */
+.live-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;align-items:start}
+.sheet{display:flex;flex-direction:column;gap:18px}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th{font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--t3);text-align:right;padding:0 10px 8px;border-bottom:1px solid var(--line2)}
+.tbl th:first-child{text-align:left;padding-left:0}
+.tbl td{padding:11px 10px;text-align:right;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;color:var(--t2)}
+.tbl td:first-child{text-align:left;padding-left:0;color:var(--t1)}
+.tbl td.b{color:var(--t1);font-weight:750}
+.tbl .who b{font-weight:650}
+.tbl .who small{display:block;color:var(--t3);font-size:12px}
+.tbl tr.strike td:first-child{box-shadow:inset 2px 0 0 var(--gold);padding-left:10px}
+.inline{display:flex;gap:0;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2)}
+.inline>div{flex:1;padding:12px 16px 12px 0}
+.inline>div+div{padding-left:16px;border-left:1px solid var(--line)}
+.inline small{display:block;font-size:11px;color:var(--t3);font-weight:600;letter-spacing:.04em}
+.inline b{font-size:15px}
+.inline span{color:var(--t3);font-size:12px}
+.recent{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.recent>small{font-size:11px;color:var(--t3);font-weight:700;letter-spacing:.06em;margin-right:6px}
+.sl{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:750;border:1px solid var(--line2);color:var(--t2)}
+.sl.f{background:var(--gold-t);border-color:var(--gold);color:var(--gold)}
+.sl.s{background:var(--gold);border-color:var(--gold);color:#1A1100}
+.sl.w{background:var(--wk);border-color:var(--wk);color:#fff}
+.sl.e{color:var(--t3);border-style:dashed}
+.sep{width:1px;height:20px;background:var(--line2);margin:0 4px}
+.h3{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--t3);display:flex;justify-content:space-between;align-items:center}
+.h3 em{font-style:normal;letter-spacing:0;font-weight:600;color:var(--gold);font-size:12px}
+
+/* feed */
+.feed{border:1px solid var(--line);border-radius:14px;background:var(--s1);height:560px;overflow:hidden;display:flex;flex-direction:column}
+.feed__head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+.feed__head small{color:var(--t3);font-size:11px}
+.vnote{font-size:10px;letter-spacing:.06em;font-weight:700;color:var(--t3);border:1px dashed var(--line2);border-radius:6px;padding:2px 6px}
+.ov{display:flex;justify-content:space-between;padding:9px 16px;background:rgba(255,255,255,.025);border-bottom:1px solid var(--line);font-size:12px;font-weight:700;color:var(--t2)}
+.ov span{color:var(--t3);font-weight:600}
+.ball{display:grid;grid-template-columns:30px 1fr;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.ball p{color:var(--t2);font-size:13px}
+.ball .m{font-size:12px;color:var(--t3)}
+.ball .m b{color:var(--t1);margin-right:6px}
+.ball.hl{background:linear-gradient(90deg,rgba(245,181,41,.07),transparent)}
+.ball.wk{background:linear-gradient(90deg,rgba(255,90,95,.08),transparent)}
+
+/* charts */
+.charts{display:grid;grid-template-columns:1.35fr 1fr;gap:28px}
+.fig{display:flex;flex-direction:column;gap:12px}
+.fig h3{font-size:16px;font-weight:700}
+.fig p.s{color:var(--t3);font-size:12px;margin-top:-8px}
+.leg{display:flex;gap:16px;font-size:12px;color:var(--t2);font-weight:600}
+.leg i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.leg i.d{width:8px;height:8px;border-radius:50%}
+.figrow{display:flex;justify-content:space-between;align-items:flex-end}
+.ax{fill:#8E8478;font-size:11px;font-family:inherit}
+.tip{position:absolute;background:#0E0C0A;border:1px solid var(--line2);border-radius:10px;padding:8px 10px;font-size:12px;display:grid;gap:3px;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+.tip b{font-size:12px}
+.tip span{display:flex;gap:6px;align-items:center;color:var(--t2)}
+.tip span i{width:8px;height:8px;border-radius:2px}
+.tip span em{font-style:normal;margin-left:auto;padding-left:14px;color:var(--t1);font-weight:700}
+
+/* home */
+.home-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:28px;align-items:start}
+.predict{border:1px solid rgba(245,181,41,.4);border-radius:16px;padding:20px;background:radial-gradient(120% 140% at 100% 0%,rgba(245,181,41,.13),transparent 55%),var(--s2);display:flex;flex-direction:column;gap:14px}
+.predict h2{font-size:20px;font-weight:750;letter-spacing:-.01em}
+.predict p{color:var(--t2);font-size:13px}
+.bk{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.bk div{height:70px;border-radius:12px;border:1px solid var(--line2);display:grid;place-content:center;text-align:center;background:rgba(0,0,0,.25)}
+.bk div b{font-size:22px;font-weight:800}
+.bk div small{color:var(--t3);font-size:12px}
+.bk div.on{border-color:var(--gold);background:var(--gold-t);color:var(--gold)}
+.lock{display:flex;justify-content:space-between;color:var(--t3);font-size:12px}
+.lock b{color:var(--gold)}
+.rows{display:flex;flex-direction:column}
+.mrow{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.mrow .l{display:flex;align-items:center;gap:8px;font-weight:650}
+.mrow .l i{width:10px;height:10px;border-radius:3px}
+.mrow .sc{text-align:right;font-weight:750}
+.mrow small{color:var(--t3);font-size:12px}
+.mrow .st{grid-column:1/-1;color:var(--gold);font-size:12px;font-weight:600}
+.sec-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
+.sec-h h2{font-size:17px;font-weight:700}
+.sec-h a{color:var(--gold);font-size:13px;font-weight:600}
+.fans li{list-style:none;display:grid;grid-template-columns:22px 30px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.fans .r{color:var(--t3);font-weight:700;text-align:center}
+.fans .r.g{color:var(--gold)}
+.fans .a{width:30px;height:30px;border-radius:50%;background:#2a2116;color:var(--gold);font-size:11px;font-weight:800;display:grid;place-items:center}
+.fans .p{font-weight:750}
+
+/* leaderboard */
+.podium{display:grid;grid-template-columns:repeat(3,1fr);align-items:end;gap:14px;max-width:720px;margin:0 auto;width:100%}
+.pd{display:flex;flex-direction:column;align-items:center;gap:8px}
+.pd .av2{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:18px;border:2px solid}
+.pd b{font-size:15px}
+.pd small{color:var(--t3);font-size:12px}
+.pd .base{width:100%;border-radius:12px 12px 4px 4px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:14px;gap:2px}
+.pd .base strong{font-size:34px;font-weight:850;letter-spacing:-.03em;line-height:36px}
+.pd .base span{font-size:13px;font-weight:700}
+.board{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--s1)}
+.brow{display:grid;grid-template-columns:56px 1fr 110px 110px 90px;align-items:center;padding:0 20px;height:52px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.brow.h{height:40px;font-size:11px;font-weight:700;letter-spacing:.07em;color:var(--t3);background:rgba(255,255,255,.02)}
+.brow .n{display:flex;align-items:center;gap:10px;font-weight:650}
+.brow .n .a{width:30px;height:30px;border-radius:50%;background:#2a2116;color:var(--gold);font-size:11px;font-weight:800;display:grid;place-items:center}
+.brow .p{font-weight:800}
+.brow.me{background:var(--gold-t);box-shadow:inset 3px 0 0 var(--gold)}
+.brow .rk{color:var(--t3);font-weight:700}
+.tag{font-size:10px;color:var(--t3);border:1px solid var(--line2);border-radius:99px;padding:1px 7px;font-weight:600}
+.spark{display:block}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:10px;padding:3px;gap:2px}
+.seg span{padding:6px 14px;border-radius:7px;font-size:12px;font-weight:650;color:var(--t2)}
+.seg span.on{background:var(--gold);color:#1A1100}
+.anno{position:absolute;z-index:5;background:#F5B529;color:#1A1100;font-size:12px;font-weight:700;border-radius:8px;padding:6px 10px;max-width:260px;line-height:16px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.anno:before{content:attr(data-n);display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#1A1100;color:#F5B529;font-size:11px;margin-right:6px}
+.caption{width:1440px;color:#ddd;font-size:15px;font-weight:600;margin-bottom:-28px}
+</style>
+</head>
+<body>
+
+<!-- reusable ribbon -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="g1" x1="0" x2="1"><stop offset="0" stop-color="#F5B529" stop-opacity="0"/><stop offset=".5" stop-color="#F5B529" stop-opacity=".9"/><stop offset="1" stop-color="#8a5a08" stop-opacity="0"/></linearGradient>
+    <filter id="bl"><feGaussianBlur stdDeviation="14"/></filter>
+    <g id="ribbon">
+      <path d="M0,0 C220,60 380,180 560,420" stroke="url(#g1)" stroke-width="40" fill="none" filter="url(#bl)" opacity=".35"/>
+      <g fill="none" stroke="url(#g1)" stroke-width="1">
+        <path d="M0,0 C220,60 380,180 560,420"/><path d="M10,-6 C230,56 392,176 574,414"/><path d="M20,-12 C240,52 404,172 588,408" opacity=".7"/><path d="M30,-18 C250,48 416,168 602,402" opacity=".6"/><path d="M-10,6 C210,64 368,184 546,426" opacity=".6"/><path d="M-20,12 C200,68 356,188 532,432" opacity=".4"/><path d="M40,-24 C260,44 428,164 616,396" opacity=".4"/>
+      </g>
+    </g>
+  </defs>
+</svg>
+
+<!-- ================= 1. MATCH CENTRE, LIVE TAB ================= -->
+<div class="caption">1 · Match centre, LIVE tab (desktop 1440)</div>
+<div class="frame frame--desk" id="s1">
+  <svg class="rib" viewBox="0 0 1440 1240" preserveAspectRatio="none"><use href="#ribbon" transform="translate(1060,-40) scale(.9)"/><use href="#ribbon" transform="translate(380,1260) rotate(180) scale(.7)"/></svg>
+  <aside class="side">
+    <div class="brand"><i>K</i>Krikbuzz</div>
+    <div class="nav-h">Watch</div>
+    <div class="nav"><span class="ico"></span>Home</div>
+    <div class="nav"><span class="ico"></span>Matches</div>
+    <div class="nav on"><span class="ico"></span>Match centre<b></b></div>
+    <div class="nav"><span class="ico"></span>Predict</div>
+    <div class="nav"><span class="ico"></span>Chat</div>
+    <div class="nav"><span class="ico"></span>Ask Krik</div>
+    <div class="nav-h">You</div>
+    <div class="nav"><span class="ico"></span>Leaderboard</div>
+    <div class="nav"><span class="ico"></span>Statistics</div>
+    <div class="nav"><span class="ico"></span>Profile</div>
+  </aside>
+  <div class="main">
+    <div class="top"><h4>Match centre</h4><div class="search">Search teams, leagues, matches</div><span class="chip"><span class="dot"></span>Live · 128 watching</span><span class="av">AF</span></div>
+    <div class="content">
+      <div class="crumb">Krikbuzz Blitz League · <b>Match 116</b> · T5 · Marina Arena, Chennai</div>
+
+      <!-- two-team board -->
+      <section class="mh">
+        <div class="mh__top"><span class="live">LIVE</span>2nd innings<small>· CHN chose to bowl</small><span class="r">Simulated match</span></div>
+        <div class="mh__body">
+          <div class="teams">
+            <div class="trow dim">
+              <span class="bar" style="background:var(--A)"></span>
+              <span class="crest" style="background:radial-gradient(circle at 35% 30%,#8fb6ff,#2f6fe0)">MUM</span>
+              <span class="tname"><b>Mumbai Monsoons</b><small>1st innings · set 59</small></span>
+              <span class="tscore num"><b>58/3</b><small>5.0 ov · RR 11.60</small></span>
+            </div>
+            <div class="trow">
+              <span class="bar" style="background:var(--B)"></span>
+              <span class="crest" style="background:radial-gradient(circle at 35% 30%,#ffc2a8,#e0602e)">CHN</span>
+              <span class="tname"><b>Chennai Cyclones</b><small class="bat">● Batting now</small></span>
+              <span class="tscore num"><b>41/2</b><small>3.4 ov · RR 11.18</small></span>
+            </div>
+          </div>
+          <div class="eq">
+            <p class="eq__need">CHN need <b>18 runs</b> from <b>8 balls</b></p>
+            <dl class="num"><div><dt>Target</dt><dd>59</dd></div><div><dt>Req. RR</dt><dd>13.50</dd></div><div><dt>Wkts left</dt><dd>8</dd></div></dl>
+          </div>
+        </div>
+        <div class="win">
+          <div class="win__h num"><span style="color:var(--A)">MUM 36%</span><span>Who's winning?</span><span style="color:var(--B)">CHN 64%</span></div>
+          <div class="win__bar"><span style="width:36%;background:var(--A)"></span><span style="width:64%;background:var(--B)"></span></div>
+          <p class="win__note">Run-rate model from the score only, not AI.</p>
+        </div>
+      </section>
+
+      <nav class="tabs"><span class="tab on">LIVE</span><span class="tab">SCORECARD</span><span class="tab">OVERS</span><span class="tab">CHARTS</span><span class="tab">INFO</span></nav>
+
+      <div class="live-grid">
+        <div class="sheet">
+          <table class="tbl">
+            <thead><tr><th>BATTER</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead>
+            <tbody>
+              <tr class="strike"><td class="who"><b>Arjun Raghavan *</b><small>batting</small></td><td class="b">18</td><td>9</td><td>2</td><td>1</td><td>200.0</td></tr>
+              <tr><td class="who"><b>Karthik Iyer</b><small>batting</small></td><td class="b">11</td><td>8</td><td>1</td><td>0</td><td>137.5</td></tr>
+            </tbody>
+          </table>
+          <table class="tbl">
+            <thead><tr><th>BOWLER</th><th>O</th><th>M</th><th>R</th><th>W</th><th>ECON</th></tr></thead>
+            <tbody>
+              <tr class="strike"><td class="who"><b>Om Patil *</b><small>bowling</small></td><td>0.4</td><td>0</td><td>8</td><td class="b">0</td><td>12.00</td></tr>
+              <tr><td class="who"><b>Imran Qureshi</b></td><td>1.0</td><td>0</td><td>13</td><td class="b">1</td><td>13.00</td></tr>
+            </tbody>
+          </table>
+          <div class="inline num">
+            <div><small>PARTNERSHIP</small><b>22</b> <span>off 12 balls</span></div>
+            <div><small>LAST WICKET</small><b>Ishaan Verma 9</b> <span>(7) · 19/2 at 2.4</span></div>
+            <div><small>THIS OVER</small><b>8</b> <span>runs so far</span></div>
+          </div>
+          <div class="recent num"><small>RECENT</small>
+            <span class="sl">1</span><span class="sl">2</span><span class="sl e">wd</span><span class="sl w">W</span><span class="sl">·</span><span class="sl f">4</span><span class="sep"></span><span class="sl s">6</span><span class="sl">1</span><span class="sl">·</span><span class="sl">1</span>
+          </div>
+        </div>
+
+        <div class="feed">
+          <div class="feed__head"><span class="h3" style="gap:10px">COMMENTARY <span class="vnote">VIRTUALISED LIST</span></span><small>Newest first · live</small></div>
+          <div class="ov"><b>Over 4 · Om Patil</b><span class="num">8 runs so far · CHN 41/2</span></div>
+          <div class="ball"><span class="sl">1</span><div><p class="m"><b>3.4</b>Om Patil to Arjun Raghavan</p><p>Worked off the pads, quick single to keep strike.</p></div></div>
+          <div class="ball hl"><span class="sl s">6</span><div><p class="m"><b>3.3</b>Om Patil to Arjun Raghavan</p><p>Gone! Picked the length early and cleared long-on.</p></div></div>
+          <div class="ball"><span class="sl">·</span><div><p class="m"><b>3.2</b>Om Patil to Karthik Iyer</p><p>Yorker on the toes, dug out to the bowler.</p></div></div>
+          <div class="ball"><span class="sl">1</span><div><p class="m"><b>3.1</b>Om Patil to Karthik Iyer</p><p>Pushed to cover, they jog through.</p></div></div>
+          <div class="ov"><b>End of over 3 · Imran Qureshi</b><span class="num">13 runs · CHN 33/2</span></div>
+          <div class="ball hl"><span class="sl f">4</span><div><p class="m"><b>2.6</b>Imran Qureshi to Arjun Raghavan</p><p>Short and punished, pulled to the square-leg rope.</p></div></div>
+          <div class="ball wk"><span class="sl w">W</span><div><p class="m"><b>2.4</b>Imran Qureshi to Ishaan Verma</p><p>Bowled him! Ishaan Verma 9 (7), stumps rearranged.</p></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="anno" data-n="1" style="left:300px;top:178px">Two teams always in their own colour: edge bar, crest, chart lines</div>
+  <div class="anno" data-n="2" style="left:1150px;top:500px">"Who's winning" split bar in both team colours</div>
+  <div class="anno" data-n="3" style="left:280px;top:640px">Plain stat tables, not boxes</div>
+  <div class="anno" data-n="4" style="left:1160px;top:660px">Feed only draws the rows on screen</div>
+</div>
+
+<!-- ================= 2. CHARTS TAB ================= -->
+<div class="caption">2 · Match centre, CHARTS tab</div>
+<div class="frame frame--desk" id="s2">
+  <svg class="rib" viewBox="0 0 1440 900" preserveAspectRatio="none"><use href="#ribbon" transform="translate(1060,-40) scale(.9)"/></svg>
+  <aside class="side">
+    <div class="brand"><i>K</i>Krikbuzz</div>
+    <div class="nav-h">Watch</div><div class="nav"><span class="ico"></span>Home</div><div class="nav"><span class="ico"></span>Matches</div><div class="nav on"><span class="ico"></span>Match centre<b></b></div><div class="nav"><span class="ico"></span>Predict</div><div class="nav"><span class="ico"></span>Chat</div><div class="nav"><span class="ico"></span>Ask Krik</div>
+  </aside>
+  <div class="main">
+    <div class="top"><h4>Match centre</h4><div class="search">Search teams, leagues, matches</div><span class="chip"><span class="dot"></span>Live</span><span class="av">AF</span></div>
+    <div class="content">
+      <nav class="tabs"><span class="tab">LIVE</span><span class="tab">SCORECARD</span><span class="tab">OVERS</span><span class="tab on">CHARTS</span><span class="tab">INFO</span></nav>
+      <div class="charts">
+        <!-- run race -->
+        <figure class="fig" style="position:relative">
+          <div class="figrow"><div><h3>Run race</h3><p class="s" style="margin-top:2px">Total after each over, both innings</p></div><div class="leg"><span><i style="background:var(--A)"></i>MUM</span><span><i style="background:var(--B)"></i>CHN</span><span><i class="d" style="background:var(--wk)"></i>Wicket</span></div></div>
+          <svg viewBox="0 0 700 290" width="100%" class="num">
+            <g stroke="rgba(255,214,150,.08)"><line x1="40" x2="620" y1="40" y2="40"/><line x1="40" x2="620" y1="110" y2="110"/><line x1="40" x2="620" y1="180" y2="180"/></g>
+            <line x1="40" x2="620" y1="250" y2="250" stroke="rgba(255,214,150,.2)"/>
+            <text class="ax" x="30" y="44" text-anchor="end">60</text><text class="ax" x="30" y="114" text-anchor="end">40</text><text class="ax" x="30" y="184" text-anchor="end">20</text><text class="ax" x="30" y="254" text-anchor="end">0</text>
+            <g class="ax" text-anchor="middle"><text x="40" y="272">0</text><text x="156" y="272">1</text><text x="272" y="272">2</text><text x="388" y="272">3</text><text x="504" y="272">4</text><text x="620" y="272">5 ov</text></g>
+            <line x1="40" x2="620" y1="43.5" y2="43.5" stroke="#8E8478" stroke-dasharray="3 4"/><text class="ax" x="46" y="36">Target 59</text>
+            <path d="M40,250 L156,218.5 L272,169.5 L388,141.5 L504,89 L620,47" fill="none" stroke="var(--A)" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M40,250 L156,211.5 L272,180 L388,134.5 L465,106.5" fill="none" stroke="var(--B)" stroke-width="2.5" stroke-linejoin="round"/>
+            <g fill="var(--wk)" stroke="#050404" stroke-width="2"><circle cx="117" cy="225" r="5"/><circle cx="310" cy="160" r="5"/><circle cx="582" cy="58" r="5"/><circle cx="195" cy="200" r="5"/><circle cx="349" cy="149" r="5"/></g>
+            <line x1="388" x2="388" y1="30" y2="250" stroke="rgba(247,243,236,.3)"/>
+            <circle cx="388" cy="141.5" r="4.5" fill="var(--A)" stroke="#050404" stroke-width="2"/><circle cx="388" cy="134.5" r="4.5" fill="var(--B)" stroke="#050404" stroke-width="2"/>
+            <text x="628" y="51" font-size="12" font-weight="700" fill="#F7F3EC">MUM 58/3</text>
+            <text x="473" y="103" font-size="12" font-weight="700" fill="#F7F3EC">CHN 41/2</text>
+          </svg>
+          <div class="tip" style="left:90px;top:70px"><b>After 3 overs</b><span><i style="background:var(--A)"></i>MUM<em>31/1</em></span><span><i style="background:var(--B)"></i>CHN<em>33/2</em></span></div>
+        </figure>
+
+        <!-- win swing -->
+        <figure class="fig">
+          <div class="figrow"><div><h3>Win swing</h3><p class="s" style="margin-top:2px">Estimate after each over of the chase</p></div><div class="leg"><span><i style="background:var(--A)"></i>MUM</span><span><i style="background:var(--B)"></i>CHN</span></div></div>
+          <svg viewBox="0 0 480 300" width="100%" class="num">
+            <defs><clipPath id="up"><rect x="40" y="20" width="400" height="120"/></clipPath><clipPath id="dn"><rect x="40" y="140" width="400" height="120"/></clipPath></defs>
+            <text class="ax" x="34" y="34" text-anchor="end">CHN</text><text class="ax" x="34" y="258" text-anchor="end">MUM</text>
+            <line x1="40" x2="440" y1="140" y2="140" stroke="rgba(255,214,150,.25)" stroke-dasharray="2 4"/><text class="ax" x="446" y="144">50%</text>
+            <path d="M40,140 L140,121 L240,142 L340,111 L415,106 L415,140 Z" fill="var(--B)" opacity=".22" clip-path="url(#up)"/>
+            <path d="M40,140 L140,121 L240,142 L340,111 L415,106 L415,140 Z" fill="var(--A)" opacity=".22" clip-path="url(#dn)"/>
+            <path d="M40,140 L140,121 L240,142 L340,111 L415,106" fill="none" stroke="var(--B)" stroke-width="2.5" stroke-linejoin="round"/>
+            <circle cx="415" cy="106" r="5" fill="var(--B)" stroke="#050404" stroke-width="2"/>
+            <text x="360" y="94" font-size="12" font-weight="700" fill="#F7F3EC">CHN 64%</text>
+            <g class="ax" text-anchor="middle"><text x="40" y="282">start</text><text x="140" y="282">1</text><text x="240" y="282">2</text><text x="340" y="282">3</text><text x="415" y="282">now</text></g>
+          </svg>
+        </figure>
+
+        <!-- manhattan -->
+        <figure class="fig">
+          <div class="figrow"><div><h3>Runs per over</h3><p class="s" style="margin-top:2px">Dots mark wickets</p></div><div class="leg"><span><i style="background:var(--A)"></i>MUM</span><span><i style="background:var(--B)"></i>CHN</span></div></div>
+          <svg viewBox="0 0 640 240" width="100%" class="num">
+            <g stroke="rgba(255,214,150,.08)"><line x1="40" x2="620" y1="30" y2="30"/><line x1="40" x2="620" y1="110" y2="110"/></g>
+            <line x1="40" x2="620" y1="200" y2="200" stroke="rgba(255,214,150,.2)"/>
+            <text class="ax" x="30" y="34" text-anchor="end">16</text><text class="ax" x="30" y="114" text-anchor="end">8</text><text class="ax" x="30" y="204" text-anchor="end">0</text>
+            <!-- over groups: x centers 98,214,330,446,562 ; bar w 26 -->
+            <g>
+              <rect x="70" y="104.4" width="26" height="95.6" rx="4" fill="var(--A)"/><rect x="100" y="83.1" width="26" height="116.9" rx="4" fill="var(--B)"/>
+              <rect x="186" y="51.25" width="26" height="148.75" rx="4" fill="var(--A)"/><rect x="216" y="104.4" width="26" height="95.6" rx="4" fill="var(--B)"/>
+              <rect x="302" y="115" width="26" height="85" rx="4" fill="var(--A)"/><rect x="332" y="61.9" width="26" height="138.1" rx="4" fill="var(--B)"/>
+              <rect x="418" y="40.6" width="26" height="159.4" rx="4" fill="var(--A)"/><rect x="448" y="115" width="26" height="85" rx="4" fill="var(--B)" opacity=".55"/>
+              <rect x="534" y="72.5" width="26" height="127.5" rx="4" fill="var(--A)"/>
+            </g>
+            <g fill="var(--wk)" stroke="#050404" stroke-width="2"><circle cx="83" cy="92" r="5"/><circle cx="229" cy="92" r="5"/><circle cx="315" cy="103" r="5"/><circle cx="345" cy="50" r="5"/><circle cx="547" cy="60" r="5"/></g>
+            <g class="ax" text-anchor="middle"><text x="98" y="222">Ov 1</text><text x="214" y="222">Ov 2</text><text x="330" y="222">Ov 3</text><text x="446" y="222">Ov 4</text><text x="562" y="222">Ov 5</text></g>
+          </svg>
+        </figure>
+
+        <!-- run sources -->
+        <figure class="fig">
+          <div class="figrow"><div><h3>Where the runs came from</h3><p class="s" style="margin-top:2px">Boundaries, running, extras</p></div></div>
+          <div style="display:grid;gap:18px;padding-top:6px">
+            <div><div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:6px"><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--A);margin-right:8px"></i>MUM 58</span><span style="color:var(--t3);font-weight:600">36 · 17 · 5</span></div>
+              <div style="display:flex;gap:2px;height:12px"><span style="width:62%;background:#F5B529;border-radius:4px 0 0 4px"></span><span style="width:29%;background:#C4BAAE"></span><span style="width:9%;background:#8E8478;border-radius:0 4px 4px 0"></span></div></div>
+            <div><div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:6px"><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--B);margin-right:8px"></i>CHN 41</span><span style="color:var(--t3);font-weight:600">26 · 12 · 3</span></div>
+              <div style="display:flex;gap:2px;height:12px"><span style="width:63%;background:#F5B529;border-radius:4px 0 0 4px"></span><span style="width:29%;background:#C4BAAE"></span><span style="width:8%;background:#8E8478;border-radius:0 4px 4px 0"></span></div></div>
+            <div class="leg"><span><i class="d" style="background:#F5B529"></i>Fours and sixes</span><span><i class="d" style="background:#C4BAAE"></i>Running</span><span><i class="d" style="background:#8E8478"></i>Extras</span></div>
+          </div>
+        </figure>
+      </div>
+    </div>
+  </div>
+  <div class="anno" data-n="5" style="left:770px;top:92px">Cricket charts only: run race, win swing, runs per over, run sources</div>
+</div>
+
+<!-- ================= 3. HOME ================= -->
+<div class="caption">3 · Home</div>
+<div class="frame frame--desk" id="s3">
+  <svg class="rib" viewBox="0 0 1440 980" preserveAspectRatio="none"><use href="#ribbon" transform="translate(1060,-40) scale(.9)"/><use href="#ribbon" transform="translate(380,1000) rotate(180) scale(.7)"/></svg>
+  <aside class="side">
+    <div class="brand"><i>K</i>Krikbuzz</div>
+    <div class="nav-h">Watch</div><div class="nav on"><span class="ico"></span>Home</div><div class="nav"><span class="ico"></span>Matches</div><div class="nav"><span class="ico"></span>Match centre<b></b></div><div class="nav"><span class="ico"></span>Predict</div><div class="nav"><span class="ico"></span>Chat</div><div class="nav"><span class="ico"></span>Ask Krik</div>
+    <div class="nav-h">You</div><div class="nav"><span class="ico"></span>Leaderboard</div><div class="nav"><span class="ico"></span>Profile</div>
+  </aside>
+  <div class="main">
+    <div class="top"><h4>Home</h4><div class="search">Search teams, leagues, matches</div><span class="chip"><span class="dot"></span>Live</span><span class="av">AF</span></div>
+    <div class="content">
+      <div style="display:flex;align-items:flex-end;justify-content:space-between"><div><h1 style="font-size:32px;line-height:38px;font-weight:800;letter-spacing:-.03em">Good evening, Audit</h1><p style="color:var(--t2)">24 matches live in the simulator. You're 7th this week.</p></div><span class="chip" style="height:36px">Change match</span></div>
+      <div class="home-grid">
+        <div style="display:flex;flex-direction:column;gap:22px">
+          <section class="mh">
+            <div class="mh__top"><span class="live">LIVE</span>Krikbuzz Blitz League<small>· Match 116 · T5</small><span class="r">Open match centre ›</span></div>
+            <div class="teams">
+              <div class="trow dim"><span class="bar" style="background:var(--A)"></span><span class="crest" style="background:radial-gradient(circle at 35% 30%,#8fb6ff,#2f6fe0)">MUM</span><span class="tname"><b>Mumbai Monsoons</b><small>1st innings</small></span><span class="tscore num"><b>58/3</b><small>5.0 ov</small></span></div>
+              <div class="trow"><span class="bar" style="background:var(--B)"></span><span class="crest" style="background:radial-gradient(circle at 35% 30%,#ffc2a8,#e0602e)">CHN</span><span class="tname"><b>Chennai Cyclones</b><small class="bat">● Batting · need 18 from 8</small></span><span class="tscore num"><b>41/2</b><small>3.4 ov</small></span></div>
+            </div>
+            <div class="inline num" style="border-bottom:0;padding:0 20px">
+              <div><small>RUN RATE</small><b>11.18</b></div><div><small>REQUIRED</small><b>13.50</b></div><div><small>PARTNERSHIP</small><b>22</b> <span>(12)</span></div><div><small>AT THE CREASE</small><b>Raghavan 18*</b> <span>Iyer 11</span></div>
+            </div>
+            <div class="win">
+              <div class="win__h num"><span style="color:var(--A)">MUM 36%</span><span>Who's winning?</span><span style="color:var(--B)">CHN 64%</span></div>
+              <div class="win__bar"><span style="width:36%;background:var(--A)"></span><span style="width:64%;background:var(--B)"></span></div>
+            </div>
+          </section>
+          <section class="predict">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start"><div><h2>How many runs in over 5?</h2><p>Chennai Cyclones batting · Om Patil to finish over 4 first</p></div><span class="chip" style="color:var(--gold);border-color:rgba(245,181,41,.5)">+10 pts</span></div>
+            <div class="bk num"><div><b>0-5</b><small>Quiet over</small></div><div class="on"><b>6-10</b><small>Your call</small></div><div><b>11+</b><small>Big over</small></div></div>
+            <div class="lock"><span>10 points for the right range, 3 if one range off</span><span>Locks when over 5 starts · <b>about 20 s</b></span></div>
+          </section>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:26px">
+          <section>
+            <div class="sec-h"><h2>Other live matches</h2><a>See all 24</a></div>
+            <div class="rows num">
+              <div class="mrow"><span class="l"><i style="background:#2DD4A7"></i>KOL v DEL</span><span class="sc">47/5 · 15/1</span><span class="st">DEL need 33 from 22 balls</span></div>
+              <div class="mrow"><span class="l"><i style="background:#B58CFF"></i>BLR v HYD</span><span class="sc">29/0</span><span class="st">BLR batting · 3.4 ov</span></div>
+              <div class="mrow"><span class="l"><i style="background:#F25F9C"></i>PUN v JAI</span><span class="sc">43/4 · 0/0</span><span class="st">JAI need 44 from 30 balls</span></div>
+              <div class="mrow"><span class="l"><i style="background:#3FC1E0"></i>AHM v LKO</span><span class="sc">33/1</span><span class="st">AHM batting · 4.1 ov</span></div>
+            </div>
+          </section>
+          <section>
+            <div class="sec-h"><h2>Top fans</h2><a>Leaderboard</a></div>
+            <ol class="fans num">
+              <li><span class="r g">1</span><span class="a">VR</span><span>Vikram Rao <span class="tag">Sample</span></span><span class="p">251</span></li>
+              <li><span class="r g">2</span><span class="a">PN</span><span>Priya Nair <span class="tag">Sample</span></span><span class="p">250</span></li>
+              <li><span class="r g">3</span><span class="a">MP</span><span>Meera Pillai <span class="tag">Sample</span></span><span class="p">230</span></li>
+              <li style="background:var(--gold-t);margin:0 -10px;padding:9px 10px;border-radius:8px"><span class="r">7</span><span class="a">AF</span><span><b>You</b></span><span class="p">164</span></li>
+            </ol>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="anno" data-n="6" style="left:640px;top:96px">Score strip with dividers instead of 4 separate boxes</div>
+  <div class="anno" data-n="7" style="left:300px;top:840px">One gold card only: the action that matters now</div>
+  <div class="anno" data-n="8" style="left:960px;top:132px">Dense list, not a card per match</div>
+</div>
+
+<!-- ================= 4. LEADERBOARD ================= -->
+<div class="caption">4 · Leaderboard</div>
+<div class="frame frame--desk" id="s4">
+  <svg class="rib" viewBox="0 0 1440 960" preserveAspectRatio="none"><use href="#ribbon" transform="translate(1060,-40) scale(.9)"/></svg>
+  <aside class="side">
+    <div class="brand"><i>K</i>Krikbuzz</div>
+    <div class="nav-h">Watch</div><div class="nav"><span class="ico"></span>Home</div><div class="nav"><span class="ico"></span>Matches</div><div class="nav"><span class="ico"></span>Match centre<b></b></div><div class="nav"><span class="ico"></span>Predict</div>
+    <div class="nav-h">You</div><div class="nav on"><span class="ico"></span>Leaderboard</div><div class="nav"><span class="ico"></span>Profile</div>
+  </aside>
+  <div class="main">
+    <div class="top"><h4>Leaderboard</h4><div class="search">Search teams, leagues, matches</div><span class="chip"><span class="dot"></span>Live</span><span class="av">AF</span></div>
+    <div class="content">
+      <div style="display:flex;justify-content:space-between;align-items:flex-end"><div><h1 style="font-size:32px;line-height:38px;font-weight:800;letter-spacing:-.03em">Leaderboard</h1><p style="color:var(--t2)">Over predictions · points land when each over ends</p></div><div class="seg"><span>Real picks</span><span>This match</span><span class="on">All time</span></div></div>
+      <div class="podium num">
+        <div class="pd"><span class="av2" style="border-color:#C9CED6;color:#C9CED6;background:#1b1c1f">PN</span><b>Priya Nair</b><small>250 pts · 41% exact</small><div class="base" style="height:120px;background:linear-gradient(180deg,rgba(201,206,214,.22),rgba(201,206,214,.04));border:1px solid rgba(201,206,214,.35)"><strong>2</strong><span style="color:#C9CED6">Silver</span></div></div>
+        <div class="pd"><span class="av2" style="border-color:var(--gold);color:var(--gold);background:#2a2116;width:78px;height:78px">VR</span><b>Vikram Rao</b><small>251 pts · 44% exact</small><div class="base" style="height:160px;background:linear-gradient(180deg,rgba(245,181,41,.32),rgba(245,181,41,.05));border:1px solid rgba(245,181,41,.55)"><strong style="color:var(--gold)">1</strong><span style="color:var(--gold)">Gold</span></div></div>
+        <div class="pd"><span class="av2" style="border-color:#D08A55;color:#D08A55;background:#21170f">MP</span><b>Meera Pillai</b><small>230 pts · 38% exact</small><div class="base" style="height:96px;background:linear-gradient(180deg,rgba(208,138,85,.24),rgba(208,138,85,.04));border:1px solid rgba(208,138,85,.4)"><strong>3</strong><span style="color:#D08A55">Bronze</span></div></div>
+      </div>
+      <div class="board num">
+        <div class="brow h"><span>RANK</span><span>FAN</span><span>POINTS</span><span>EXACT CALLS</span><span>CALLS</span></div>
+        <div class="brow"><span class="rk">4</span><span class="n"><span class="a">KM</span>Kavya Menon <span class="tag">Sample</span></span><span class="p">227</span><span>36%</span><span>61</span></div>
+        <div class="brow"><span class="rk">5</span><span class="n"><span class="a">RD</span>Rohan Das <span class="tag">Sample</span></span><span class="p">207</span><span>33%</span><span>58</span></div>
+        <div class="brow"><span class="rk">6</span><span class="n"><span class="a">AI</span>Arjun Iyer <span class="tag">Sample</span></span><span class="p">176</span><span>30%</span><span>55</span></div>
+        <div class="brow me"><span class="rk" style="color:var(--gold)">7</span><span class="n"><span class="a">AF</span>Audit Fan (you)</span><span class="p">164</span><span>31%</span><span>49</span></div>
+        <div class="brow"><span class="rk">8</span><span class="n"><span class="a">FA</span>Farhan Ali <span class="tag">Sample</span></span><span class="p">150</span><span>27%</span><span>52</span></div>
+        <div class="brow"><span class="rk">9</span><span class="n"><span class="a">DK</span>Divya Krishnan <span class="tag">Sample</span></span><span class="p">142</span><span>25%</span><span>50</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="anno" data-n="9" style="left:1150px;top:180px">Podium for the top 3, then a ranked table; your row stays highlighted</div>
+</div>
+
+<!-- ================= 5. PHONE ================= -->
+<div class="caption" style="width:auto">5 · Phone (390), match centre LIVE tab</div>
+<div class="frame frame--phone" id="s5">
+  <svg class="rib" viewBox="0 0 390 1100" preserveAspectRatio="none"><use href="#ribbon" transform="translate(220,-60) scale(.6)"/></svg>
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 16px 10px"><div class="brand" style="padding:0"><i>K</i>Krikbuzz</div><span class="av">AF</span></div>
+  <div style="padding:0 12px 20px;display:flex;flex-direction:column;gap:16px">
+    <section class="mh">
+      <div class="mh__top" style="padding:10px 14px"><span class="live">LIVE</span>Blitz League<small>· M116</small></div>
+      <div class="teams">
+        <div class="trow dim" style="grid-template-columns:4px 36px 1fr auto;gap:0 12px;padding:10px 14px 10px 0"><span class="bar" style="background:var(--A);height:34px"></span><span class="crest" style="width:36px;height:36px;font-size:10px;background:radial-gradient(circle at 35% 30%,#8fb6ff,#2f6fe0)">MUM</span><span class="tname"><b style="font-size:15px">Mumbai</b></span><span class="tscore num"><b style="font-size:22px">58/3</b><small>5.0 ov</small></span></div>
+        <div class="trow" style="grid-template-columns:4px 36px 1fr auto;gap:0 12px;padding:10px 14px 10px 0"><span class="bar" style="background:var(--B);height:34px"></span><span class="crest" style="width:36px;height:36px;font-size:10px;background:radial-gradient(circle at 35% 30%,#ffc2a8,#e0602e)">CHN</span><span class="tname"><b style="font-size:15px">Chennai</b><small class="bat">● Batting</small></span><span class="tscore num"><b style="font-size:28px">41/2</b><small>3.4 ov</small></span></div>
+      </div>
+      <p style="padding:10px 14px;border-top:1px solid var(--line);font-weight:600;font-size:14px">CHN need <b style="color:var(--gold)">18</b> from <b style="color:var(--gold)">8 balls</b> · RRR 13.50</p>
+      <div class="win" style="padding:10px 14px 12px"><div class="win__h num"><span style="color:var(--A)">MUM 36%</span><span style="color:var(--B)">CHN 64%</span></div><div class="win__bar"><span style="width:36%;background:var(--A)"></span><span style="width:64%;background:var(--B)"></span></div></div>
+    </section>
+    <nav class="tabs" style="overflow:hidden"><span class="tab on" style="padding:0 10px">LIVE</span><span class="tab" style="padding:0 10px">SCORECARD</span><span class="tab" style="padding:0 10px">OVERS</span><span class="tab" style="padding:0 10px">CHARTS</span></nav>
+    <table class="tbl">
+      <thead><tr><th>BATTER</th><th>R</th><th>B</th><th>SR</th></tr></thead>
+      <tbody><tr class="strike"><td><b>Raghavan *</b></td><td class="b">18</td><td>9</td><td>200.0</td></tr><tr><td><b>K Iyer</b></td><td class="b">11</td><td>8</td><td>137.5</td></tr></tbody>
+    </table>
+    <table class="tbl">
+      <thead><tr><th>BOWLER</th><th>O</th><th>R</th><th>W</th></tr></thead>
+      <tbody><tr class="strike"><td><b>Om Patil *</b></td><td>0.4</td><td>8</td><td class="b">0</td></tr></tbody>
+    </table>
+    <div class="recent num"><small>RECENT</small><span class="sl w">W</span><span class="sl">·</span><span class="sl f">4</span><span class="sep"></span><span class="sl s">6</span><span class="sl">1</span><span class="sl">·</span><span class="sl">1</span></div>
+    <div class="feed" style="height:300px">
+      <div class="ov"><b>Over 4</b><span class="num">8 so far · 41/2</span></div>
+      <div class="ball"><span class="sl">1</span><div><p class="m"><b>3.4</b>Patil to Raghavan</p><p>Quick single to keep strike.</p></div></div>
+      <div class="ball hl"><span class="sl s">6</span><div><p class="m"><b>3.3</b>Patil to Raghavan</p><p>Cleared long-on, that's huge.</p></div></div>
+      <div class="ball"><span class="sl">·</span><div><p class="m"><b>3.2</b>Patil to Iyer</p><p>Yorker, dug out.</p></div></div>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);padding:10px 0 14px;font-size:11px;color:var(--t3);text-align:center;font-weight:600;background:rgba(5,4,4,.9)"><span>Home</span><span>Matches</span><span style="color:var(--gold)">Match</span><span>Predict</span><span>Chat</span></div>
+</div>
+
+</body>
+</html>

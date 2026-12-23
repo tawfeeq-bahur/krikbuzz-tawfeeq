@@ -39,14 +39,14 @@
   --font-display: var(--font);
 
   /* type: one family, tabular numbers for every score */
-  --font: 'Inter Variable', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --t-caption: 11px;
-  --t-meta: 12px;
-  --t-body: 14px;
-  --t-title: 15px;
-  --t-section: 17px;
-  --t-page: 26px;
-  --t-score: 22px;
+  --font: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --t-caption: 12px;
+  --t-meta: 13px;
+  --t-body: 15px;
+  --t-title: 16px;
+  --t-section: 19px;
+  --t-page: 30px;
+  --t-score: 24px;
 
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px;
   --r-sm: 8px; --r-md: 14px; --r-pill: 999px;
@@ -70,7 +70,7 @@
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--h-header) + 8px); scroll-padding-bottom: calc(var(--h-tabbar) + 24px); }
 body {
   margin: 0; min-height: 100dvh; background: var(--c-bg); color: var(--c-text);
-  font-family: var(--font); font-size: var(--t-body); line-height: 20px; font-weight: 400;
+  font-family: var(--font); font-size: var(--t-body); line-height: 22px; font-weight: 400; font-optical-sizing: auto;
   font-feature-settings: 'cv11', 'ss03'; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
 }
@@ -207,7 +207,7 @@ small { font-size: var(--t-meta); line-height: 16px; }
 .ph h1 { font-size: var(--t-page); line-height: 32px; font-weight: 700; letter-spacing: -.025em; }
 .ph p { color: var(--c-text-2); font-size: var(--t-body); line-height: 20px; margin-top: 4px; }
 .ph__end { display: flex; gap: var(--s-2); align-items: center; flex: none; }
-@media (min-width: 1024px) { .ph h1 { font-size: 34px; line-height: 40px; } }
+@media (min-width: 1024px) { .ph h1 { font-size: 40px; line-height: 44px; letter-spacing: -.03em; } }
 
 /* two columns on desktop */
 .cols { display: grid; gap: var(--s-5); min-width: 0; }
