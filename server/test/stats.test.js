@@ -16,19 +16,19 @@ function play(cycle, runsA, runsB) {
 test('standings, players and records come from finished matches', () => {
   const r1 = play(1, [6, 6, 1, 0, 4, 1], [1, 1, 'W', 0, 2, 1]); // first side wins by 13
   const r2 = play(2, [1, 1, 1, 1, 1, 1], [4, 4]); // chasing side wins in 2 balls
-  const fixtures = [{ id: 'demo', title: DEMO_MATCH.title, venue: DEMO_MATCH.venue, teamA: 'CHN', teamB: 'MUM', oversPerInnings: 1 }];
+  const fixtures = [{ id: 'demo', title: DEMO_MATCH.title, venue: DEMO_MATCH.venue, teamA: 'CSK', teamB: 'MI', oversPerInnings: 1 }];
   const s = buildStats({ fixtures, teams: TEAMS, results: [r2, r1] });
 
   assert.equal(s.matches, 2);
   const table = s.leagues[0].table;
   assert.equal(table.length, 2);
-  // Cycle 1: CHN batted first and won. Cycle 2: CHN batted second and won the chase.
-  const chn = s.teams.find((t) => t.code === 'CHN');
-  assert.equal(r1.winner, 'CHN');
-  assert.equal(r2.winner, 'CHN');
+  // Cycle 1: CSK batted first and won. Cycle 2: CSK batted second and won the chase.
+  const chn = s.teams.find((t) => t.code === 'CSK');
+  assert.equal(r1.winner, 'CSK');
+  assert.equal(r2.winner, 'CSK');
   assert.deepEqual([chn.played, chn.won, chn.points], [2, 2, 4]);
   assert.deepEqual(chn.form, ['W', 'W']);
-  assert.equal(table[0].code, 'CHN');
+  assert.equal(table[0].code, 'CSK');
   assert.ok(chn.nrr > 0);
 
   assert.equal(s.records.highestTotal.runs, 18);

@@ -268,7 +268,7 @@ export default function App() {
               <button type="button" aria-pressed={mode === 'demo'} onClick={() => mode !== 'demo' && pick('demo')}>Simulator</button>
               <button type="button" aria-pressed={mode === 'live'} onClick={() => mode !== 'live' && pick('live')}>Real matches</button>
             </div>
-            <p className="source__note">{mode === 'demo' ? 'Fictional teams, a ball every few seconds.' : 'Official scores from CricketData.org.'}</p>
+            <p className="source__note">{mode === 'demo' ? 'Real team names, made-up players, a ball every few seconds.' : 'Official scores from CricketData.org.'}</p>
           </div>
           {user ? (
             <Link to="/profile" className="me"><span className="avatar">{initials(user.name)}</span><span className="me__t"><b>{user.name}</b><small>{isGuest ? 'Simulator guest' : user.role === 'admin' ? 'Admin' : 'Fan'}</small></span><ChevronRight size={16} aria-hidden="true" /></Link>
@@ -330,7 +330,7 @@ export default function App() {
           )}
           {page}
           <footer className="foot">
-            <span>{mode === 'demo' ? 'Simulator with fictional teams.' : 'Scores from CricketData.org. Flags from flagcdn.com.'} Ask Krik answers only from match data.</span>
+            <span>{mode === 'demo' ? 'Simulated matches: real team names, made-up players. Logos from Wikipedia.' : 'Scores from CricketData.org. Flags from flagcdn.com.'} Ask Krik answers only from match data.</span>
             <span>Krikbuzz Live</span>
           </footer>
         </main>

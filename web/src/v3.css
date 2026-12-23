@@ -741,3 +741,7 @@
 /* ---------- Steady layout: changing numbers never push other things around ---------- */
 #mc-panel { min-height: 100vh; }
 .num, .st td, .zt td, .lg td { font-variant-numeric: tabular-nums; }
+
+/* Franchise logos: show the whole badge on white, never cropped to the circle */
+.logo--logo { background: #fff; }
+.logo--logo img { object-fit: contain; padding: 8%; }

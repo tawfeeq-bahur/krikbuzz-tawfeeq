@@ -16,7 +16,8 @@ test('featured matches run beside the leagues and stay out of season tables', as
     assert.deepEqual(matches.map((m) => m.id), ['demo', 'f01', 'f02', 'f03', 'f04', 'f05']);
     assert.equal(matches.find((m) => m.id === 'f02').teams.map((t) => t.name).join(' v '), 'India v Sri Lanka');
     const stats = await (await fetch(`${s.base}/api/sim/stats`)).json();
-    assert.ok(stats.leagues.every((l) => !/Big Bash|ILT20|India|Australia/.test(l.name)));
+    const featuredTitles = new Set(featuredMatches().map((f) => f.title));
+    assert.ok(stats.leagues.every((l) => !featuredTitles.has(l.name)));
     assert.ok(stats.teams.every((t) => !['IN', 'SL', 'THU'].includes(t.code)));
   } finally { await s.close(); }
 });

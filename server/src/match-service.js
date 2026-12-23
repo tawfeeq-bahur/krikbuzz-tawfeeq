@@ -273,7 +273,10 @@ export function createMatchService({ store, pubsub, cfg, ai, push, log = console
     if (statsCache && Date.now() - statsCache.at < 15000) return statsCache.data;
     // Season tables cover the league fixtures; the carousel's featured matches stand alone.
     const fixtures = [...matches.values()].map((m) => m.meta).filter((f) => !isFeatured(f.id));
-    const data = buildStats({ fixtures, teams: TEAMS, results: (await store.results(3000)).filter((r) => !isFeatured(r.matchId)) });
+    // Results played by the old made-up sides (before the real franchise names) stay out.
+    const current = new Set(fixtures.flatMap((f) => [f.teamA, f.teamB]));
+    const sameTeams = (r) => (r.innings || []).every((inn) => current.has(inn.batting));
+    const data = buildStats({ fixtures, teams: TEAMS, results: (await store.results(3000)).filter((r) => !isFeatured(r.matchId) && sameTeams(r)) });
     statsCache = { at: Date.now(), data };
     return data;
   }
@@ -334,7 +337,7 @@ export function createMatchService({ store, pubsub, cfg, ai, push, log = console
       id: m.meta.id,
       title: m.meta.title,
       venue: m.meta.venue,
-      teams: [m.meta.teamA, m.meta.teamB].map((c) => ({ code: c, name: TEAMS[c].name, short: TEAMS[c].short, color: TEAMS[c].color })),
+      teams: [m.meta.teamA, m.meta.teamB].map((c) => ({ code: c, name: TEAMS[c].name, short: TEAMS[c].short, color: TEAMS[c].color, img: TEAMS[c].img })),
       status: m.paused ? 'paused' : 'live',
       cycle: m.state.cycle,
       oversPerInnings: m.meta.oversPerInnings,

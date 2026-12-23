@@ -54,7 +54,7 @@ export default function Settings({ mode, onSwitchMode }) {
       <Section title="Data">
         <div className="group">
           <button type="button" className="row" onClick={onSwitchMode}>
-            <span className="row__main"><span className="row__title">{mode === 'demo' ? 'Demo simulator' : 'Live data'}</span><span className="row__meta">{mode === 'demo' ? 'Fictional teams, a ball every few seconds' : 'Real matches from CricketData.org'}</span></span>
+            <span className="row__main"><span className="row__title">{mode === 'demo' ? 'Demo simulator' : 'Live data'}</span><span className="row__meta">{mode === 'demo' ? 'Real team names, made-up players, a ball every few seconds' : 'Real matches from CricketData.org'}</span></span>
             <span className="row__end">Switch<ChevronRight size={18} aria-hidden="true" /></span>
           </button>
         </div>
@@ -114,7 +114,7 @@ export default function Settings({ mode, onSwitchMode }) {
       <Section title="About">
         <div className="card stack" style={{ gap: 'var(--s-3)' }}>
           <p className="muted">Real matches use official scores from CricketData.org, refreshed every few minutes and shared by every fan.</p>
-          <p className="muted">The demo match uses fictional teams and is simulated ball by ball, so there is always a match on. Ask Krik only states numbers that are in the match data and declines everything else.</p>
+          <p className="muted">The simulator uses real team names with made-up players and plays each match ball by ball, so there is always a match on. Ask Krik only states numbers that are in the match data and declines everything else.</p>
         </div>
       </Section>
       </div>

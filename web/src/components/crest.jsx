@@ -28,6 +28,8 @@ export function Crest({ team, size = 40 }) {
   // A simulator side named after a country (India, Sri Lanka...) wears that country's flag.
   const flag = flagCode(team?.name);
   if (flag) return <span className="logo logo--flag" style={{ width: size, height: size }} aria-hidden="true"><img src={`/flags/${flag}.webp`} alt="" width={size} height={size} /></span>;
+  // Franchises carry their own logo (served from /teams).
+  if (team?.img) return <span className="logo logo--logo" style={{ width: size, height: size }} aria-hidden="true"><img src={team.img} alt="" width={size} height={size} loading="lazy" /></span>;
   const nick = String(team?.name || '').trim().split(/\s+/).pop().toLowerCase();
   const Icon = BY_NICK[nick] || SPARE[hash(team?.name) % SPARE.length];
   const code = team?.code || team?.short || '';

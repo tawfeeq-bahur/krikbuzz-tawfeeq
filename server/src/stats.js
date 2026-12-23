@@ -44,7 +44,7 @@ export function buildStats({ fixtures, teams, results }) {
       const t = teams[code];
       fixtureOf.set(code, f);
       teamRows.set(code, {
-        code, name: t.name, short: t.short, color: t.color, league: f.title, venue: f.venue, fixture: f.id,
+        code, name: t.name, short: t.short, color: t.color, img: t.img, league: f.title, venue: f.venue, fixture: f.id,
         opponent: code === f.teamA ? f.teamB : f.teamA, players: t.players,
         played: 0, won: 0, lost: 0, tied: 0, points: 0, runsFor: 0, ballsFor: 0, runsAgainst: 0, ballsAgainst: 0,
         form: [], highest: null, lowest: null, games: [],

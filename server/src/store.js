@@ -25,12 +25,13 @@ export function createStore(db) {
     // ---- matches
     async upsertMatch(m) {
       // Returns true when an existing fixture's settings changed (e.g. longer overs).
-      const existing = await db.get('SELECT id, config FROM matches WHERE id = ?', [m.id]);
+      // Returns true too when the fixture's teams changed (the made-up sides became real ones).
+      const existing = await db.get('SELECT id, title, team_a, team_b, config FROM matches WHERE id = ?', [m.id]);
       if (existing) {
         const next = JSON.stringify(m.config || {});
-        if (existing.config === next) return false;
-        await db.run('UPDATE matches SET title = ?, config = ? WHERE id = ?', [m.title, next, m.id]);
-        return true;
+        if (existing.config === next && existing.team_a === m.teamA && existing.team_b === m.teamB && existing.title === m.title) return false;
+        await db.run('UPDATE matches SET title = ?, team_a = ?, team_b = ?, config = ? WHERE id = ?', [m.title, m.teamA, m.teamB, next, m.id]);
+        return existing.config !== next || existing.team_a !== m.teamA || existing.team_b !== m.teamB;
       }
       await db.run(
         'INSERT INTO matches (id, title, team_a, team_b, config, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',

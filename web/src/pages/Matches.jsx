@@ -275,7 +275,7 @@ export default function Matches({ mode, views, demoViews, real, query, openMatch
       <div className="panel">
         <button type="button" className="row" onClick={onSwitchMode}>
           <span className="row__icon"><Globe2 size={16} aria-hidden="true" /></span>
-          <span className="row__main"><span className="row__title">{demo ? 'See real matches' : 'Watch the simulator'}</span><span className="row__meta">{demo ? 'Switch to live data for every live game, fixture and result' : 'Fictional leagues with a ball every few seconds'}</span></span>
+          <span className="row__main"><span className="row__title">{demo ? 'See real matches' : 'Watch the simulator'}</span><span className="row__meta">{demo ? 'Switch to live data for every live game, fixture and result' : 'Simulated leagues with a ball every few seconds'}</span></span>
           <span className="row__end"><ChevronRight size={18} aria-hidden="true" /></span>
         </button>
       </div>

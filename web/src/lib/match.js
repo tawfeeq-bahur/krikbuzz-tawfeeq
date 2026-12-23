@@ -96,7 +96,7 @@ export function demoView(m) {
   const teams = order.map((code) => {
     const t = teamsBy[code] || { code, name: code, short: code };
     const inn = live.innings.find((i) => i.battingTeam === code);
-    return { name: t.name, short: t.code, code, color: t.color, innings: inn ? [inn] : [], score: inn && (inn.legalBalls > 0 || inn.complete || inn.number === live.current) ? { runs: inn.runs, wickets: inn.wickets, overs: inn.overs } : null };
+    return { name: t.name, short: t.code, code, color: t.color, img: t.img, innings: inn ? [inn] : [], score: inn && (inn.legalBalls > 0 || inn.complete || inn.number === live.current) ? { runs: inn.runs, wickets: inn.wickets, overs: inn.overs } : null };
   });
   const batIdx = live.status === 'complete' || !cur ? -1 : order.indexOf(cur.battingTeam);
   const bat = batIdx >= 0 ? teams[batIdx] : null;
@@ -147,7 +147,7 @@ export function demoRow(info) {
   const teams = order.map((code) => {
     const t = info.teams.find((x) => x.code === code);
     const inn = info.innings.find((i) => i.battingTeam === code);
-    return { name: t.name, short: code, code, color: t.color, innings: inn ? [inn] : [], score: inn ? { runs: inn.runs, wickets: inn.wickets, overs: inn.overs } : null };
+    return { name: t.name, short: code, code, color: t.color, img: t.img, innings: inn ? [inn] : [], score: inn ? { runs: inn.runs, wickets: inn.wickets, overs: inn.overs } : null };
   });
   const state = info.result ? 'result' : 'live';
   const batIdx = state === 'live' ? order.indexOf(batting) : -1;
