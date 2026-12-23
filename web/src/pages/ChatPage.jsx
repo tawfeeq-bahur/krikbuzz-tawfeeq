@@ -3,6 +3,6 @@ import { useEffect } from 'react';
 import { navigate } from '../router.jsx';
 
 export default function ChatPage() {
-  useEffect(() => { navigate('/scorecard?tab=chat', { replace: true }); }, []);
+  useEffect(() => { navigate('/?tab=chat', { replace: true }); }, []);
   return null;
 }

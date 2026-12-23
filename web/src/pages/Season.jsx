@@ -362,7 +362,7 @@ export function TeamPage({ code, openDemo }) {
           <p className="thero__lg"><LeagueMark league={t.league} size={20} />{t.league}, {pos ? `${pos}${['st', 'nd', 'rd'][pos - 1] || 'th'} of ${data.leagues.find((l) => l.name === t.league).table.length}` : 'unranked'}</p>
           <p className="thero__home">Home ground: {t.venue}. Plays {opp.name}.</p>
           <div className="thero__act">
-            <button type="button" className="btn btn--primary" onClick={() => openDemo(t.fixture, '/scorecard')}><Radio size={16} aria-hidden="true" />Watch live</button>
+            <button type="button" className="btn btn--primary" onClick={() => openDemo(t.fixture)}><Radio size={16} aria-hidden="true" />Watch live</button>
             <Link to={`/teams/${opp.code}`} className="btn btn--secondary">Opponent: {opp.code}</Link>
           </div>
         </div>

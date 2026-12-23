@@ -17,7 +17,6 @@ import { Logo, useToast } from './components/ui.jsx';
 import { AskFab, openAsk } from './components/AskKrik.jsx';
 import Stats from './pages/Stats.jsx';
 import Welcome from './pages/Welcome.jsx';
-import Home from './pages/Home.jsx';
 import Matches from './pages/Matches.jsx';
 import Scorecard from './pages/Scorecard.jsx';
 import Predict from './pages/Predict.jsx';
@@ -32,9 +31,8 @@ import NotFound from './pages/NotFound.jsx';
 import { Standings, Players, Teams, TeamPage, Records, Results } from './pages/Season.jsx';
 
 const NAV = {
-  home: { to: '/', label: 'Home', icon: HomeIcon },
+  home: { to: '/', label: 'Home', icon: HomeIcon, live: true },
   matches: { to: '/matches', label: 'Matches', icon: CalendarDays },
-  centre: { to: '/scorecard', label: 'Match centre', short: 'Match', icon: BarChart3 },
   results: { to: '/results', label: 'Results', icon: Flag },
   predict: { to: '/predict', label: 'Predict', icon: Trophy },
   fans: { to: '/leaderboard', label: 'Leaderboard', short: 'Ranks', icon: Medal },
@@ -44,20 +42,21 @@ const NAV = {
   records: { to: '/records', label: 'Records', icon: Award },
 };
 const SIDE = [
-  ['Watch', [NAV.home, NAV.matches, NAV.centre, NAV.results]],
+  ['Watch', [NAV.home, NAV.matches, NAV.results]],
   ['Play', [NAV.predict, NAV.fans]],
   ['Season', [NAV.standings, NAV.players, NAV.teams, NAV.records]],
 ];
 // Phones: five tabs. The season pages share one tab and move between each other with SeasonNav.
-const TABS = [NAV.home, NAV.matches, NAV.centre, NAV.predict, NAV.standings];
-const SEASON_PATHS = ['/standings', '/players', '/teams', '/records', '/results', '/leaderboard'];
-const TITLES = { '': 'Home', matches: 'Matches', scorecard: 'Match centre', predict: 'Predict', ask: 'Ask Krik', leaderboard: 'Leaderboard', standings: 'Standings', players: 'Players', teams: 'Teams', records: 'Records', results: 'Results', stats: 'Statistics', profile: 'Profile', notifications: 'Notifications', settings: 'Settings', admin: 'Admin', welcome: 'Welcome' };
+const TABS = [NAV.home, NAV.matches, NAV.predict, NAV.fans, NAV.standings];
+const SEASON_PATHS = ['/standings', '/players', '/teams', '/records', '/results'];
+const TITLES = { '': 'Match centre', matches: 'Matches', scorecard: 'Match centre', predict: 'Predict', ask: 'Ask Krik', leaderboard: 'Leaderboard', standings: 'Standings', players: 'Players', teams: 'Teams', records: 'Records', results: 'Results', stats: 'Statistics', profile: 'Profile', notifications: 'Notifications', settings: 'Settings', admin: 'Admin', welcome: 'Welcome' };
 const STATE_ORDER = { live: 0, upcoming: 1, result: 2 };
 
 /** Which tab is current. A match opened from the list (/matches/:id) is a scorecard. */
 function currentTab(parts) {
   if (!parts.length) return '/';
-  if (parts[0] === 'matches') return parts.length === 2 ? '/scorecard' : '/matches';
+  if (parts[0] === 'scorecard') return '/';
+  if (parts[0] === 'matches') return parts.length === 2 ? '/' : '/matches';
   return `/${parts[0]}`;
 }
 
@@ -80,7 +79,8 @@ export default function App() {
   // Old routes from earlier versions.
   useEffect(() => {
     if (p[0] === 'live') navigate('/', { replace: true });
-    else if (p[0] === 'insights') navigate('/scorecard', { replace: true });
+    else if (p[0] === 'insights') navigate('/', { replace: true });
+    else if (p[0] === 'scorecard' && p.length === 1) navigate(`/${route.query.toString() ? `?${route.query}` : ''}`, { replace: true });
   }, [route.path]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- demo match: connected only when the simulator is what the fan is watching
@@ -98,7 +98,7 @@ export default function App() {
   const demo = useMemo(() => demoView(m), [m]);
   const demoList = useDemoMatches(mode === 'demo');
   const demoViews = useMemo(() => demoList.map(demoRow), [demoList]);
-  const openDemo = useCallback((id, to) => { setDemoId(id); navigate(to || '/'); }, [setDemoId]);
+  const openDemo = useCallback((id, to) => { setDemoId(id); try { sessionStorage.setItem('kb.picked', '1'); } catch { /* private mode */ } navigate(to || '/'); }, [setDemoId]);
   // Push alerts link to /?match=<id>; a saved match that no longer exists falls back to the first.
   const linked = route.query.get('match');
   useEffect(() => { if (linked) setDemoId(linked); }, [linked]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -120,10 +120,10 @@ export default function App() {
   }, [real.data, routeId, focusRow?.id, detail.data]);
   const v = mode === 'demo' ? demo : liveV;
   const openMatch = useCallback((id, to) => { setFocusId(id); try { sessionStorage.setItem('kb.picked', '1'); } catch { /* private mode */ } navigate(to || '/'); }, [setFocusId]);
-  // Live data starts on the match list: the fan picks a match, then lands on its centre.
+  // Every visit starts on the match list: the fan picks a match, then Home is that match's centre.
   const picked = () => { try { return sessionStorage.getItem('kb.picked') === '1'; } catch { return true; } };
   useEffect(() => {
-    if (mode === 'live' && user && route.path === '/' && !picked()) navigate('/matches', { replace: true });
+    if (mode && (mode === 'demo' || user) && route.path === '/' && !linked && !picked()) navigate('/matches', { replace: true });
   }, [mode, user, route.path]); // eslint-disable-line react-hooks/exhaustive-deps
   const fresh = mode === 'demo'
     ? { kind: 'socket', conn: m.conn }
@@ -208,9 +208,8 @@ export default function App() {
 
   const ctx = { mode, v, views, m, real, demo, demoViews, detail, fresh, overTick, openMatch, openDemo, teamName, onSwitchMode: () => navigate('/welcome') };
   let page;
-  if (p.length === 0) page = <Home {...ctx} />;
+  if (p.length === 0 || (p[0] === 'scorecard' && p.length <= 2) || (p[0] === 'matches' && p.length === 2)) page = <Scorecard key={v?.id || 'none'} {...ctx} />;
   else if (p[0] === 'matches' && p.length === 1) page = <Matches {...ctx} query={route.query} />;
-  else if ((p[0] === 'scorecard' && p.length <= 2) || (p[0] === 'matches' && p.length === 2)) page = <Scorecard {...ctx} />;
   else if (p[0] === 'predict' && p.length === 1) page = <Predict {...ctx} />;
   else if (p[0] === 'chat' && p.length === 1) page = <ChatPage {...ctx} />;
   else {
@@ -218,7 +217,7 @@ export default function App() {
     else if (p[0] === 'standings' && p.length === 1) page = <Standings />;
     else if (p[0] === 'players' && p.length === 1) page = <Players />;
     else if (p[0] === 'teams' && p.length === 1) page = <Teams />;
-    else if (p[0] === 'teams' && p.length === 2) page = <TeamPage code={decodeURIComponent(p[1]).toUpperCase()} openDemo={(id, to) => { if (mode !== 'demo') setMode('demo'); openDemo(id, to); }} />;
+    else if (p[0] === 'teams' && p.length === 2) page = <TeamPage code={decodeURIComponent(p[1]).toUpperCase()} openDemo={(id) => { if (mode !== 'demo') setMode('demo'); openDemo(id, '/'); }} />;
     else if (p[0] === 'records' && p.length === 1) page = <Records />;
     else if (p[0] === 'results' && p.length === 1) page = <Results />;
     else if (p[0] === 'leaderboard' && p.length === 1) page = <Leaderboard overTick={overTick} mode={mode} query={route.query} demoId={demoId} />;
@@ -240,9 +239,9 @@ export default function App() {
       : m.conn === 'offline' ? <span className="cchip cchip--off"><CloudOff size={13} aria-hidden="true" />Offline</span>
         : <span className="cchip cchip--warn"><span className="dot" />{m.conn === 'reconnecting' ? 'Reconnecting…' : 'Connecting…'}</span>)
     : liveCount !== null ? <span className="cchip cchip--ok"><span className="dot" />{liveCount} live now</span> : null;
-  const NavLink = ({ n }) => (
-    <li><Link to={n.to} className="nav__a" aria-current={tab === n.to ? 'page' : undefined}><n.icon size={18} aria-hidden="true" /><span>{n.label}</span>
-      {n.to === '/scorecard' && v?.state === 'live' && <span className="nav__live" aria-label="live" />}
+  const navLink = (n) => (
+    <li key={n.to}><Link to={n.to} className="nav__a" aria-current={tab === n.to ? 'page' : undefined}><n.icon size={18} aria-hidden="true" /><span>{n.label}</span>
+      {n.live && v?.state === 'live' && <span className="nav__live" aria-label="live" />}
     </Link></li>
   );
 
@@ -257,7 +256,7 @@ export default function App() {
           {SIDE.map(([h, items]) => (
             <div key={h} className="nav__g">
               <p className="nav__h">{h}</p>
-              <ul>{items.map((n) => <NavLink key={n.to} n={n} />)}</ul>
+              <ul>{items.map(navLink)}</ul>
             </div>
           ))}
         </nav>

@@ -182,8 +182,8 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
   if (!v) {
     return (
       <div className="page">
-        <PageHeader title="Match centre" back />
-        <div className="group"><Empty icon={BarChart3} title={detail?.error || 'Choose a match first'} action={<button type="button" className="btn btn--primary" onClick={() => navigate('/matches')}>Browse matches</button>}>Open any match to see its full scorecard.</Empty></div>
+        <PageHeader title="Match centre" />
+        <div className="group"><Empty icon={BarChart3} title={detail?.error || 'Choose a match first'} action={<button type="button" className="btn btn--primary" onClick={() => navigate('/matches')}>Pick a match</button>}>Pick any match and it shows here, ball by ball.</Empty></div>
       </div>
     );
   }
@@ -330,7 +330,7 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
 
   return (
     <div className="page page--mc">
-      <PageHeader back title={v.teams?.length > 1 ? `${v.teams[0].name} v ${v.teams[1].name}` : v.name || 'Match centre'} />
+      <PageHeader title={v.teams?.length > 1 ? `${v.teams[0].name} v ${v.teams[1].name}` : v.name || 'Match centre'} end={<button type="button" className="btn btn--secondary btn--sm" onClick={() => navigate('/matches')}>Change match</button>} />
       <MatchHeader v={v} fresh={fresh} innings={innings} extra={extra} />
       <Tabs tabs={tabs} value={tabs.some((t) => t.id === view) ? view : 'live'} onChange={pickView} />
       <div id="mc-panel" role="tabpanel" aria-labelledby={`tab-${view}`} className="mc">
