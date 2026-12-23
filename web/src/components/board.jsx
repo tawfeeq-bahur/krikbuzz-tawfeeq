@@ -40,14 +40,13 @@ export function WinBar({ v, cols, compact }) {
     <div className={`wbar ${compact ? 'wbar--c' : ''}`}>
       <div className="wbar__h num">
         <span style={{ color: cols[0] }}>{v.teams[0].short} {pct[0]}%</span>
-        {!compact && <span className="wbar__q">Who's winning?</span>}
+        {!compact && <span className="wbar__q">Win chance from the run rate</span>}
         <span style={{ color: cols[1] }}>{v.teams[1].short} {pct[1]}%</span>
       </div>
       <div className="wbar__bar" role="img" aria-label={`Win estimate: ${v.teams[0].short} ${pct[0]}%, ${v.teams[1].short} ${pct[1]}%. Run-rate model, not AI.`}>
         <span style={{ width: `${pct[0]}%`, background: cols[0] }} />
         <span style={{ width: `${pct[1]}%`, background: cols[1] }} />
       </div>
-      {!compact && <p className="wbar__note">Run-rate model from the score only, not AI.</p>}
     </div>
   );
 }
@@ -70,7 +69,7 @@ export function MatchHeader({ v, fresh, innings = [], extra }) {
       <div className="mh__top">
         <StatusPill state={v.state} />
         <span className="mh__lg">{v.league || v.series}</span>
-        <small>{[v.matchNo ? `Match ${v.matchNo}` : null, v.format, v.venue].filter(Boolean).join(' · ')}</small>
+        <small>{[v.matchNo ? `Match ${v.matchNo}` : null, v.format, v.venue].filter(Boolean).join(', ')}</small>
         <span className="mh__r">{v.kind === 'demo' ? <span className="pill pill--sim">Simulated</span> : <ConnChip fresh={fresh} />}</span>
       </div>
       <div className="mh__rows">
@@ -84,17 +83,17 @@ export function MatchHeader({ v, fresh, innings = [], extra }) {
             <div key={t.name} className={`tlr ${bat ? 'is-bat' : ''} ${v.state === 'live' && !bat ? 'is-dim' : ''}`}>
               <span className="tlr__bar" style={{ background: cols[i] }} aria-hidden="true" />
               <Badge team={t} size={44} />
-              <span className="tlr__nm"><b>{t.name}</b><small>{bat ? <span className="tlr__on">Batting now</span> : `${t.short}${inn ? ` · ${i === 0 ? '1st' : '2nd'} innings` : ''}`}</small></span>
+              <span className="tlr__nm"><b>{t.name}</b><small>{bat ? <span className="tlr__on">Batting now</span> : `${t.short}${inn ? `, ${i === 0 ? '1st' : '2nd'} innings` : ''}`}</small></span>
               {inn?.overRuns?.length ? <Sparkline values={inn.overRuns} slots={slots} color={cols[i]} label={`${t.short} runs per over: ${inn.overRuns.join(', ')}`} /> : <span className="tlr__nos" />}
               <span className="tlr__sc num">
                 {t.score ? <b>{scoreOf(t.score)}</b> : <b className="tlr__yet">{v.state === 'upcoming' ? '' : 'Yet to bat'}</b>}
-                <small>{overs ? `${overs} ov` : ''}{rr ? ` · RR ${rr}` : ''}{bat && last !== null ? <> · <span className="tlr__up">+{last} last over</span></> : null}</small>
+                <small>{overs ? `${overs} ov` : ''}{rr ? `, RR ${rr}` : ''}{bat && last !== null ? <>, <span className="tlr__up">+{last} last over</span></> : null}</small>
               </span>
             </div>
           );
         })}
       </div>
-      {need ? <div className="mh__need"><span className="needpill">{need}{v.rrr ? ` · RRR ${v.rrr.toFixed(2)}` : ''}</span></div>
+      {need ? <div className="mh__need"><span className="needpill">{need}{v.rrr ? `, RRR ${v.rrr.toFixed(2)}` : ''}</span></div>
         : v.state !== 'live' && (v.status || v.line) ? <p className={`mh__status ${v.state === 'result' ? 'is-done' : ''}`}>{v.status || v.line}</p> : null}
       {v.state === 'live' && <WinBar v={v} cols={cols} />}
       {extra}
@@ -111,13 +110,6 @@ export function BroadcastBoard({ v, inn, lastBalls = [], showProjection = true }
   const batters = v.batters.length ? v.batters.map((b) => ({ ...b, ...(inn?.batting?.find((x) => x.name === b.name) || {}), striker: b.striker })) : [];
   return (
     <section className="bb" aria-label="Live board">
-      <div className="bb__stage">
-        <div className="bb__pill num" aria-live="polite">
-          <small>{bat?.short || bat?.name || ''}</small>
-          <b>{v.runs ?? '-'}-{v.wickets ?? 0}<span>({v.overs ?? oversText(v.balls || 0)} ov)</span></b>
-          <em>{v.crr !== null && v.crr !== undefined ? `Run rate ${v.crr.toFixed(2)}` : ''}{needText(v) ? ` · ${needText(v).replace(/^\w+ need /, 'need ')}` : ''}</em>
-        </div>
-      </div>
       <div className="bb__cols">
         <div>
           <table className="bt num">
@@ -163,7 +155,7 @@ export function BroadcastBoard({ v, inn, lastBalls = [], showProjection = true }
         <div className="proj num">
           <div><small>Now</small><b>{v.runs}/{v.wickets}</b> <small className="inl">({v.overs})</small></div>
           <div className="proj__ln" aria-hidden="true" />
-          <div className="proj__end"><small>Projected at this rate</small><b>{proj ?? '-'}</b> <small className="inl">· target {v.target}</small></div>
+          <div className="proj__end"><small>Projected at this rate</small><b>{proj ?? '-'}</b> <small className="inl">, target {v.target}</small></div>
         </div>
       )}
     </section>
@@ -176,7 +168,7 @@ export function CornerArrow({ label }) {
 }
 
 /** The circled live card: league line, corner arrow, two big badges, score in the middle, need pill, win bar, rates. */
-export function LiveCard({ v, to, onOpen, viewers, mini }) {
+export function LiveCard({ v, to, onOpen, viewers, mini, following }) {
   const cols = teamColors(v.teams);
   const need = needText(v);
   const bi = v.batIdx;
@@ -187,31 +179,34 @@ export function LiveCard({ v, to, onOpen, viewers, mini }) {
   const props = to ? { href: to, onClick: (e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); onOpen?.(); } } : { type: 'button', onClick: onOpen };
   if (mini) {
     return (
-      <Tag className="lc lc--mini" aria-label={label} {...props}>
-        <span className="lc__top"><StatusPill state={v.state} /><small>{v.league || v.series}</small></span>
+      <Tag className={`lc lc--mini ${following ? 'is-fol' : ''}`} aria-label={label} {...props}>
+        <span className="lc__top"><small>{[v.league || v.series, v.matchNo ? `match ${v.matchNo}` : v.format].filter(Boolean).join(', ')}</small>{following && <b className="lc__fol">Following</b>}</span>
         {v.teams.map((t, i) => (
-          <span key={t.name} className="lc__row"><Badge team={t} size={30} /><span>{t.short}</span>{bi === i && <span className="tlr__on" aria-label="batting" />}<b className="num">{t.score ? scoreOf(t.score) : '-'}</b></span>
+          <span key={t.name} className={`lc__row ${bi === i ? 'is-bat' : ''}`}>
+            <Badge team={t} size={28} />
+            <span className="lc__nm">{t.name}</span>
+            <b className="num">{t.score ? scoreOf(t.score) : ''}<small>{t.score?.overs ? ` (${t.score.overs})` : ''}</small></b>
+          </span>
         ))}
-        {need ? <small className="muted">{need}</small> : <small className="muted">{v.line || ''}</small>}
+        <small className="lc__line">{need || v.line || (bi >= 0 ? `${v.teams[bi].name} batting` : '')}</small>
       </Tag>
     );
   }
   const score = (i) => v.teams[i].score;
   return (
     <Tag className="lc" aria-label={label} {...props}>
-      <span className="lc__top"><StatusPill state={v.state} /><b>{v.league || v.series}</b><small>{[v.matchNo ? `Match ${v.matchNo}` : null, v.format, v.venue].filter(Boolean).join(' · ')}</small></span>
-      <CornerArrow />
+      <span className="lc__top"><StatusPill state={v.state} /><b>{v.league || v.series}</b><small>{[v.matchNo ? `Match ${v.matchNo}` : null, v.format, v.venue].filter(Boolean).join(', ')}</small></span>
       <span className="lc__face">
         {[0, 1].map((i) => (
           <span key={i} className="lc__t" style={{ order: i === 0 ? 0 : 2, '--tc': cols[i] }}>
             <span className="lc__badge"><Badge team={v.teams[i]} size={72} /></span>
             <b>{v.teams[i].name}</b>
-            {bi === i ? <span className="tlr__on">Batting</span> : <small className="num">{score(i) ? `${scoreOf(score(i))} · ${score(i).overs ?? '-'} ov` : 'Yet to bat'}</small>}
+            {bi === i ? <span className="tlr__on">Batting</span> : <small className="num">{score(i) ? `${scoreOf(score(i))}, ${score(i).overs ?? '-'} ov` : 'Yet to bat'}</small>}
           </span>
         ))}
         <span className="lc__mid" style={{ order: 1 }}>
           <span className="lc__sc num"><b>{score(0) ? score(0).runs : '-'}</b><span>v</span><b>{score(1) ? score(1).runs : '-'}</b></span>
-          <small className="num">{v.teams.map((t) => (t.score ? `${t.short} ${scoreOf(t.score)}${t.score.overs ? ` (${t.score.overs})` : ''}` : null)).filter(Boolean).join(' · ')}</small>
+          <small className="num">{v.teams.map((t) => (t.score ? `${t.short} ${scoreOf(t.score)}${t.score.overs ? ` (${t.score.overs})` : ''}` : null)).filter(Boolean).join(', ')}</small>
         </span>
       </span>
       {need ? <span className="lc__need"><span className="needpill">{need}</span></span> : v.state !== 'live' && v.line ? <span className="lc__need"><span className="needpill">{v.line}</span></span> : null}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Home as HomeIcon, BarChart3, Trophy, MessageCircle, CalendarDays, Bell, LogOut, Settings as Gear, User, Repeat, ShieldCheck, Medal, CloudOff, Sparkles, LineChart, Search, ChevronRight } from 'lucide-react';
+import { Home as HomeIcon, BarChart3, Trophy, CalendarDays, Bell, LogOut, Settings as Gear, User, Repeat, ShieldCheck, Medal, CloudOff, LineChart, Search, ChevronRight } from 'lucide-react';
 import { useMatch } from './hooks/useMatch.js';
 import { useAuth } from './hooks/useAuth.jsx';
 import { usePrefs } from './hooks/usePrefs.jsx';
@@ -36,17 +36,11 @@ const TABS = [
   { to: '/matches', label: 'Matches', icon: CalendarDays },
   { to: '/scorecard', label: 'Match centre', short: 'Match', icon: BarChart3 },
   { to: '/predict', label: 'Predict', icon: Trophy },
-  { to: '/chat', label: 'Chat', icon: MessageCircle },
+  { to: '/leaderboard', label: 'Leaderboard', short: 'Ranks', icon: Medal },
 ];
-const SIDE_MAIN = [...TABS];
-const SIDE_ME = [
-  { to: '/stats', label: 'Statistics', icon: LineChart },
-  { to: '/leaderboard', label: 'Leaderboard', icon: Medal },
-  { to: '/profile', label: 'Profile', icon: User },
-  { to: '/notifications', label: 'Notifications', icon: Bell },
-  { to: '/settings', label: 'Settings', icon: Gear },
-];
-const TITLES = { '': 'Home', matches: 'Matches', scorecard: 'Match centre', predict: 'Predict', chat: 'Fan chat', ask: 'Ask Krik', leaderboard: 'Leaderboard', stats: 'Statistics', profile: 'Profile', notifications: 'Notifications', settings: 'Settings', admin: 'Admin', welcome: 'Welcome' };
+const SIDE_MAIN = TABS.slice(0, 3);
+const SIDE_ME = TABS.slice(3);
+const TITLES = { '': 'Home', matches: 'Matches', scorecard: 'Match centre', predict: 'Predict', ask: 'Ask Krik', leaderboard: 'Leaderboard', stats: 'Statistics', profile: 'Profile', notifications: 'Notifications', settings: 'Settings', admin: 'Admin', welcome: 'Welcome' };
 const STATE_ORDER = { live: 0, upcoming: 1, result: 2 };
 
 /** Which tab is current. A match opened from the list (/matches/:id) is a scorecard. */
@@ -187,7 +181,7 @@ export default function App() {
     document.addEventListener('keydown', key);
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', key); };
   }, [menu]);
-  useEffect(() => { document.title = `${TITLES[p[0] || ''] || 'Krikbuzz'} · Krikbuzz Live`; }, [route.path]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { document.title = `${TITLES[p[0] || ''] || 'Krikbuzz'} | Krikbuzz Live`; }, [route.path]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const needsChoice = !mode || route.path === '/welcome' || (mode === 'live' && (!user || isGuest));
   const liveCount = real.data?.configured ? views.filter((x) => x.state === 'live').length : null;
@@ -226,13 +220,12 @@ export default function App() {
   const title = TITLES[p[0] || ''] || 'Krikbuzz';
   const search = (e) => { e.preventDefault(); const q = new FormData(e.currentTarget).get('q')?.toString().trim(); navigate(q ? `/matches?q=${encodeURIComponent(q)}` : '/matches'); };
   const conn = mode === 'demo'
-    ? (m.conn === 'live' ? <span className="cchip cchip--ok"><span className="dot" />Live{m.viewers ? <span className="cchip__x num"> · {m.viewers.toLocaleString()} watching</span> : null}</span>
+    ? (m.conn === 'live' ? <span className="cchip cchip--ok"><span className="dot" />Live{m.viewers ? <span className="cchip__x num">{m.viewers.toLocaleString()} watching</span> : null}</span>
       : m.conn === 'offline' ? <span className="cchip cchip--off"><CloudOff size={13} aria-hidden="true" />Offline</span>
         : <span className="cchip cchip--warn"><span className="dot" />{m.conn === 'reconnecting' ? 'Reconnecting…' : 'Connecting…'}</span>)
     : liveCount !== null ? <span className="cchip cchip--ok"><span className="dot" />{liveCount} live now</span> : null;
   const NavLink = ({ n }) => (
     <li><Link to={n.to} className="nav__a" aria-current={tab === n.to ? 'page' : undefined}><n.icon size={18} aria-hidden="true" /><span>{n.label}</span>
-      {n.to === '/notifications' && unread > 0 && <span className="nav__count num">{unread > 9 ? '9+' : unread}</span>}
       {n.to === '/scorecard' && v?.state === 'live' && <span className="nav__live" aria-label="live" />}
     </Link></li>
   );
@@ -249,12 +242,10 @@ export default function App() {
           <p className="nav__h">Watch</p>
           <ul>
             {SIDE_MAIN.map((n) => <NavLink key={n.to} n={n} />)}
-            <li><button type="button" className="nav__a" onClick={openAsk}><Sparkles size={18} aria-hidden="true" /><span>Ask Krik</span></button></li>
           </ul>
-          <p className="nav__h">You</p>
+          <p className="nav__h">Play</p>
           <ul>
             {SIDE_ME.map((n) => <NavLink key={n.to} n={n} />)}
-            {user?.role === 'admin' && <NavLink n={{ to: '/admin', label: 'Admin', icon: ShieldCheck }} />}
           </ul>
         </nav>
         <div className="side__foot">
@@ -284,10 +275,10 @@ export default function App() {
           </form>
           <div className="top__end">
             {conn}
-            <button type="button" className="iconbtn top__ask" onClick={openAsk} aria-label="Ask Krik about this match"><Sparkles size={19} aria-hidden="true" /></button>
+            <button type="button" className="askbtn" onClick={openAsk} aria-label="Ask Krik about this match">Ask</button>
             <Link to="/notifications" className="iconbtn" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
               <Bell size={19} aria-hidden="true" />
-              {unread > 0 && <span className="count num">{unread > 9 ? '9+' : unread}</span>}
+              {unread > 0 && <span className="unread" aria-hidden="true" />}
             </Link>
             {user ? (
               <div className="acct">
@@ -297,7 +288,7 @@ export default function App() {
                     <div className="menu__who"><b>{user.name}</b><small>{isGuest ? 'Simulator guest' : user.email}</small></div>
                     {isGuest && <button type="button" className="menu__item" role="menuitem" onClick={() => { setMenu(false); openAuth('signup'); }}><User size={17} aria-hidden="true" />Create an account</button>}
                     <button type="button" className="menu__item" role="menuitem" autoFocus onClick={() => go('/profile')}><User size={17} aria-hidden="true" />Profile</button>
-                    <button type="button" className="menu__item" role="menuitem" onClick={() => go('/leaderboard')}><Medal size={17} aria-hidden="true" />Leaderboard</button>
+                    <button type="button" className="menu__item" role="menuitem" onClick={() => go('/stats')}><LineChart size={17} aria-hidden="true" />Statistics</button>
                     <button type="button" className="menu__item" role="menuitem" onClick={() => go('/settings')}><Gear size={17} aria-hidden="true" />Settings</button>
                     {user.role === 'admin' && <button type="button" className="menu__item" role="menuitem" onClick={() => go('/admin')}><ShieldCheck size={17} aria-hidden="true" />Admin</button>}
                     <div className="menu__sep" />

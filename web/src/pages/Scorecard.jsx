@@ -9,6 +9,8 @@ import { BallChart, Momentum, HeatStrip, MatchPulse } from '../components/termin
 import { cycleBalls, inningsSeries, oversOf } from '../lib/balls.js';
 import { Slot } from '../components/ui.jsx';
 import Commentary from '../components/Commentary.jsx';
+import Chat from '../components/Chat.jsx';
+import { useRoomChat } from '../hooks/useRealDetail.js';
 import { winEstimate, projectedTotal } from '../lib/match.js';
 import { ago, fmtDate } from '../lib/format.js';
 import { demoInnings, realInnings } from '../lib/innings.js';
@@ -39,7 +41,7 @@ function insights(innings, v) {
 
 const TABS = [
   { id: 'live', label: 'Live' }, { id: 'card', label: 'Scorecard' }, { id: 'overs', label: 'Overs' },
-  { id: 'charts', label: 'Charts' }, { id: 'commentary', label: 'Commentary' }, { id: 'info', label: 'Info' },
+  { id: 'charts', label: 'Charts' }, { id: 'commentary', label: 'Commentary' }, { id: 'chat', label: 'Chat' }, { id: 'info', label: 'Info' },
 ];
 const ALIAS = { summary: 'live' };
 
@@ -74,7 +76,7 @@ function OversList({ innings, seriesBy, cols, active, setInn }) {
           {overs.map((o) => (
             <li key={o.over} className="ovl__r">
               <span className="ovl__n num" style={{ '--tc': cols[idx] }}>Ov {o.over + 1}</span>
-              <span className="ovl__who">{o.balls[0]?.raw?.bowler || (o.agg ? 'Before you joined' : '')}<small>{o.balls.length ? `${o.wickets ? `${o.wickets} wicket${o.wickets > 1 ? 's' : ''} · ` : ''}${o.balls.filter((e) => e.legal).length} legal balls` : 'Ball detail not held for this over'}</small></span>
+              <span className="ovl__who">{o.balls[0]?.raw?.bowler || (o.agg ? 'Before you joined' : '')}<small>{o.balls.length ? `${o.wickets ? `${o.wickets} wicket${o.wickets > 1 ? 's' : ''}, ` : ''}${o.balls.filter((e) => e.legal).length} legal balls` : 'Ball detail not held for this over'}</small></span>
               <span className="ovl__balls">{o.balls.map((e) => <Slot key={e.key} ball={e.raw} />)}</span>
               <span className="ovl__r2 num"><b>{o.runs}</b><small>{active.short} {o.end}</small></span>
             </li>
@@ -104,7 +106,7 @@ function Terminal({ v, innings, seriesBy, cols, innCols, hasBalls }) {
         <div className="term__kpis num">
           <div><small>Run rate</small><b>{v.crr != null ? v.crr.toFixed(2) : '-'}</b></div>
           {v.target ? <div><small>Required</small><b>{v.rrr ? v.rrr.toFixed(2) : '-'}</b></div> : <div><small>Projected</small><b>{proj ?? '-'}</b></div>}
-          {hasBalls && <div><small>Fours · sixes</small><b>{four} · {six}</b></div>}
+          {hasBalls && <div><small>Fours, sixes</small><b>{four}, {six}</b></div>}
           {hasBalls && <div><small>Dot balls</small><b>{dots}<span>/{tot}</span></b></div>}
         </div>
         <div className="term__sw">
@@ -157,6 +159,7 @@ function Terminal({ v, innings, seriesBy, cols, innCols, hasBalls }) {
 
 export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
   const { isFollowing, toggleFollow } = usePrefs();
+  const room = useRoomChat(mode === 'live' ? v?.chatId : null);
   const innings = useMemo(() => (mode === 'demo' ? demoInnings(v?.card, teamName) : realInnings(detail?.data?.scorecard, v?.teams || [])), [mode, v?.card, v?.teams, detail?.data, teamName]);
   const [inn, setInn] = useState(null);
   const [view, setView] = useState(() => { const q = new URLSearchParams(location.search).get('tab'); const t = ALIAS[q] || q; return TABS.some((x) => x.id === t) ? t : 'live'; });
@@ -321,6 +324,7 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
         {view === 'card' ? tables
           : view === 'overs' && innings.length ? <OversList innings={innings} seriesBy={seriesBy} cols={innCols} active={active} setInn={setInn} />
             : view === 'commentary' && feed ? <section className="panel panel--flush">{feed}</section>
+              : view === 'chat' ? <Chat matchId={v.chatId} messages={mode === 'demo' ? m.chat : room.messages} onSent={room.reload} viewers={mode === 'demo' ? m.viewers : null} />
               : view === 'charts' ? charts
                 : view === 'info' ? infoTab : liveTab}
       </div>

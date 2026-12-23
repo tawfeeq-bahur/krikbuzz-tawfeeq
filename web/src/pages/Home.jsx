@@ -1,10 +1,9 @@
-import { ChevronRight, Bell, BellRing, Globe2, Trophy, ArrowLeftRight } from 'lucide-react';
+import { ChevronRight, Bell, BellRing, Globe2, Trophy } from 'lucide-react';
 import { usePrefs } from '../hooks/usePrefs.jsx';
 import { Link, navigate } from '../router.jsx';
 import { TeamLogo, Empty, Avatar, useToast } from '../components/ui.jsx';
 import { LiveCard, Badge } from '../components/board.jsx';
-import { leagueOf } from '../components/crest.jsx';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { fmtDay, fmtClock } from '../lib/format.js';
 
 /** A titled card. Title in sentence case, one optional action on the right. */
@@ -64,20 +63,6 @@ function Upcoming({ views, openMatch, configured }) {
   );
 }
 
-/** Live cards side by side; swipe or use the dots. */
-function Slider({ children, label }) {
-  const ref = useRef(null);
-  const [at, setAt] = useState(0);
-  const n = children.length;
-  const go = (i) => { const el = ref.current; const kid = el?.children[i]; if (kid) el.scrollTo({ left: kid.offsetLeft - el.offsetLeft, behavior: 'smooth' }); };
-  return (
-    <div className="slider" aria-roledescription="carousel" aria-label={label}>
-      <div className="slider__track" ref={ref} onScroll={(e) => { const el = e.currentTarget; const w = el.children[0]?.offsetWidth || 1; setAt(Math.round(el.scrollLeft / (w + 14))); }}>{children}</div>
-      {n > 1 && <div className="slider__dots">{Array.from({ length: n }, (_, i) => <button key={i} type="button" aria-label={`Show match ${i + 1} of ${n}`} aria-current={at === i} onClick={() => go(i)} />)}</div>}
-    </div>
-  );
-}
-
 function TopFans({ rows }) {
   return (
     <Panel title="Top fans" sub="Over predictions, this simulator" action={<Link to="/leaderboard" className="tbtn">Leaderboard</Link>}>
@@ -114,15 +99,15 @@ export default function Home({ mode, v, views, demoViews, m, real, fresh, openMa
     <div className="stack-s">
       {leagues.length > 1 && (
         <div className="lgchips" role="group" aria-label="Leagues">
-          <button type="button" className="lgchip" aria-pressed={lg === 'all'} onClick={() => setLg('all')}>All live · {live.length}</button>
-          {leagues.map((l) => <button key={l} type="button" className="lgchip" aria-pressed={lg === l} onClick={() => setLg(l)} style={{ '--lc': leagueOf(l).color }}><i aria-hidden="true" />{l}</button>)}
+          <button type="button" className="lgchip" aria-pressed={lg === 'all'} onClick={() => setLg('all')}>All leagues</button>
+          {leagues.map((l) => <button key={l} type="button" className="lgchip" aria-pressed={lg === l} onClick={() => setLg(l)}>{l}</button>)}
         </div>
       )}
       {cards.length ? (
-        <Slider label="Live matches">
-          {cards.map((x) => <LiveCard key={x.id} v={x} to={x.id === v.id ? scoreTo : undefined} onOpen={() => open(x)} viewers={x.id === v.id ? m?.viewers : null} />)}
-        </Slider>
-      ) : v.state !== 'live' ? <LiveCard v={v} to={scoreTo} onOpen={() => navigate(scoreTo)} /> : <div className="panel"><Empty small title="No live match in this league right now" /></div>}
+        <div className="livegrid">
+          {cards.slice(0, 6).map((x) => <LiveCard key={x.id} mini following={x.id === v.id} v={x} to={x.id === v.id ? scoreTo : undefined} onOpen={() => open(x)} />)}
+        </div>
+      ) : v.state !== 'live' ? <div className="livegrid"><LiveCard mini following v={v} to={scoreTo} onOpen={() => navigate(scoreTo)} /></div> : <div className="panel"><Empty small title="No live match in this league right now" /></div>}
     </div>
   ) : (
     <div className="panel">
@@ -136,10 +121,10 @@ export default function Home({ mode, v, views, demoViews, m, real, fresh, openMa
     <div className="page">
       <header className="ph">
         <div className="ph__txt">
-          <h1>{v?.state === 'live' ? 'Live now' : 'Match centre'}</h1>
-          <p>{v ? [v.league || v.series, v.matchNo ? `Match ${v.matchNo}` : v.format, v.venue].filter(Boolean).join(' · ') : 'Live cricket'}{liveOthers > 1 ? ` · ${liveOthers - 1} more live` : ''}</p>
+          <h1>Live cricket</h1>
+          <p>{liveOthers ? `${liveOthers} match${liveOthers === 1 ? '' : 'es'} in play. Pick one to follow.` : 'Nothing in play right now.'}</p>
         </div>
-        <div className="ph__end"><Link to="/matches" className="btn btn--secondary btn--sm"><ArrowLeftRight size={15} aria-hidden="true" />Change match</Link></div>
+        <div className="ph__end"><Link to="/matches" className="tbtn">All matches</Link></div>
       </header>
 
       {hero}
@@ -147,7 +132,7 @@ export default function Home({ mode, v, views, demoViews, m, real, fresh, openMa
       <div className="cols">
         <div className="cols__a">
           {mode === 'demo' ? (
-            <Panel title="Predict the next over" sub="How many runs will the next over go for?" action={<span className="pts">+10 pts</span>}>
+            <Panel title="Predict the next over" sub="How many runs will the next over go for?" >
               <Link to="/predict" className="buckets buckets--link" aria-label="Open predictions">
                 {[['0-5', 'Quiet over'], ['6-10', 'Steady'], ['11+', 'Big over']].map(([b, s]) => <span key={b} className="bucket"><b>{b}</b><small>{s}</small></span>)}
               </Link>

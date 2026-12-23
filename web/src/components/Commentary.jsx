@@ -35,7 +35,7 @@ function rowsOf(balls, summaries, teams) {
         const s = summaries.find((x) => x.cycle === b.cycle && x.innings === b.innings);
         if (s) rows.push({ k: `s${key}`, t: 'sum', s });
       }
-      rows.push({ k: `o${key}`, t: 'over', title: `${done ? 'End of over' : 'Over'} ${b.over + 1}${done ? '' : ', in progress'} · ${last.bowler}`, meta: `${done ? `${last.overRuns} run${last.overRuns === 1 ? '' : 's'} · ` : ''}${code} ${last.score.runs}/${last.score.wickets}` });
+      rows.push({ k: `o${key}`, t: 'over', title: `${done ? 'End of over' : 'Over'} ${b.over + 1}${done ? '' : ' in progress'}, ${last.bowler}`, meta: `${done ? `${last.overRuns} run${last.overRuns === 1 ? '' : 's'}, ` : ''}${code} ${last.score.runs}/${last.score.wickets}` });
     }
     rows.push({ k: `b${b.seq}`, t: 'ball', b });
   }

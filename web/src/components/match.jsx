@@ -271,7 +271,7 @@ function HeroCard({ v, fresh, children }) {
     <section className="score score--hero hc" aria-label={`Score: ${v.teams[0].name} v ${v.teams[1].name}`}>
       <div className="hc__top">
         <StatusPill state={v.state} />
-        <span className="hc__league">{v.kind === 'demo' && <LeagueMark league={league} size={22} />}<span>{league}</span>{(v.matchNo || v.format) && <small>{[v.matchNo ? `Match ${v.matchNo}` : null, v.format].filter(Boolean).join(' · ')}</small>}</span>
+        <span className="hc__league">{v.kind === 'demo' && <LeagueMark league={league} size={22} />}<span>{league}</span>{(v.matchNo || v.format) && <small>{[v.matchNo ? `Match ${v.matchNo}` : null, v.format].filter(Boolean).join(', ')}</small>}</span>
         <span className="hc__no">{v.kind !== 'demo' ? <ConnChip fresh={fresh} /> : <span className="pill pill--sim">Simulated</span>}</span>
       </div>
       <Banner v={v} />
@@ -397,7 +397,7 @@ export function MatchRow({ v, onOpen }) {
   );
 }
 
-/** "IND v PAK · T20 · Live >" opens the match list. */
+/** "IND v PAK, T20, Live >" opens the match list. */
 export function MatchSwitch({ v, to = '/matches', note }) {
   if (!v) return null;
   return (

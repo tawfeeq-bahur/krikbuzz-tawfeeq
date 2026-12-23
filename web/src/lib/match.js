@@ -113,7 +113,7 @@ export function demoView(m) {
     id: m.match.id,
     chatId: m.match.id,
     name: `${teams[0].name} vs ${teams[1].name}`,
-    series: `${m.match.title || 'Krikbuzz Blitz League'} · Match ${live.cycle}`,
+    series: `${m.match.title || 'Krikbuzz Blitz League'}, match ${live.cycle}`,
     league: m.match.title || 'Krikbuzz Blitz League',
     matchNo: live.cycle,
     format: `T${live.oversPerInnings}`,
@@ -156,7 +156,7 @@ export function demoRow(info) {
   return {
     kind: 'demo',
     id: info.id,
-    series: `${info.title} \u00b7 Match ${info.cycle}`,
+    series: `${info.title}, match ${info.cycle}`,
     league: info.title,
     matchNo: info.cycle,
     name: `${teams[0].name} vs ${teams[1].name}`,

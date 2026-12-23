@@ -98,7 +98,7 @@ export function BallChart({ lanes, slots, target, projected, mode = 'ball', over
       {tip && (
         <div className="viz__tip" style={{ left: Math.min(Math.max(0, pad.l + hover * gw - 70), Math.max(0, W - 170)), top: 4 }} role="status">
           <b>{`Over ${Math.floor(hover / 6)}.${(hover % 6) + 1}`}</b>
-          {tip.map((t) => <span key={t.short}><i style={{ background: t.color }} aria-hidden="true" />{t.short}<b className="num">{t.e ? `${t.e.agg ? `${t.e.runs} in the over` : t.e.wicket ? 'Wicket' : `${t.e.runs} run${t.e.runs === 1 ? '' : 's'}`} · ${t.e.total}` : '-'}</b></span>)}
+          {tip.map((t) => <span key={t.short}><i style={{ background: t.color }} aria-hidden="true" />{t.short}<b className="num">{t.e ? `${t.e.agg ? `${t.e.runs} in the over` : t.e.wicket ? 'Wicket' : `${t.e.runs} run${t.e.runs === 1 ? '' : 's'}`}, ${t.e.total}` : '-'}</b></span>)}
         </div>
       )}
     </div>

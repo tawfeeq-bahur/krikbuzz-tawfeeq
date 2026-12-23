@@ -23,7 +23,7 @@ function Podium({ rows, isMe, picks }) {
           <b className="podium__n">{isMe(r) ? `${r.name} (you)` : r.name}</b>
           <div className="podium__b" aria-label={`Rank ${r.rank}, ${r.points} points`}>
             <b className="num">{r.points.toLocaleString()}</b>
-            <small>{`#${r.rank} · ${acc(r, picks)}% ${picks ? 'right' : 'exact'}`}</small>
+            <small>{`#${r.rank}, ${acc(r, picks)}% ${picks ? 'right' : 'exact'}`}</small>
           </div>
         </div>
       ) : <div key={`e${i}`} className="podium__p" aria-hidden="true" />))}
@@ -71,7 +71,7 @@ export default function Leaderboard({ overTick, mode, query, demoId = 'demo' }) 
               <div className={`lbr ${isMe(r) ? 'is-me' : ''}`}>
                 <span className="lbr__rk num">{r.rank}</span>
                 <Avatar name={r.name} />
-                <span className="lbr__n"><b>{isMe(r) ? `${r.name} (you)` : r.name}{r.sample && <span className="tag-sample" title="A sample fan the simulator plays as">Sample</span>}</b><small>{acc(r, picks)}% {picks ? 'right picks' : 'exact'} · {picks ? r.picks : r.predictions} {picks ? 'picks' : 'calls'}</small></span>
+                <span className="lbr__n"><b>{isMe(r) ? `${r.name} (you)` : r.name}{r.sample && <span className="tag-sample" title="A sample fan the simulator plays as">Sample</span>}</b><small>{acc(r, picks)}% {picks ? 'right picks' : 'exact'}, {picks ? r.picks : r.predictions} {picks ? 'picks' : 'calls'}</small></span>
                 <b className="lbr__p num">{r.points.toLocaleString()}<small>pts</small></b>
               </div>
             )}

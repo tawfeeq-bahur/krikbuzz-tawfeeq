@@ -35,7 +35,7 @@ function MatchTile({ v, onOpen }) {
     return (
       <span className={`mt__team ${bat ? 'is-bat' : ''}`}>
         <TeamLogo team={t} size={36} />
-        <span className="mt__name"><b>{t.name}</b><small>{t.short || ''}{bat ? ' · batting' : ''}</small></span>
+        <span className="mt__name"><b>{t.name}</b><small>{t.short || ''}{bat ? ', batting' : ''}</small></span>
         {v.state === 'upcoming' ? <span className="mt__score mt__score--none">-</span>
           : sc ? <span className="mt__score num"><b>{sc}</b>{ov !== null && <small>{ov} ov</small>}</span>
             : <span className="mt__score mt__score--none">Yet to bat</span>}
@@ -45,7 +45,7 @@ function MatchTile({ v, onOpen }) {
   return (
     <article className={`mt mt--${v.state}`}>
       <header className="mt__top">
-        <span className="mt__league">{v.league || v.series || v.name}{v.matchNo ? ` · Match ${v.matchNo}` : ''}</span>
+        <span className="mt__league">{v.league || v.series || v.name}{v.matchNo ? `, Match ${v.matchNo}` : ''}</span>
         <StatusPill state={v.state} />
       </header>
       <div className="mt__teams">{side(v.teams[0], 0)}{side(v.teams[1], 1)}</div>
@@ -102,7 +102,7 @@ export default function Matches({ mode, views, demoViews, real, query, openMatch
       <header className="ph">
         <div className="ph__txt">
           <h1>Matches</h1>
-          <p>{demo ? `${demoViews.length || ''} simulated matches across ${leagues.length || 4} leagues` : `Live matches, fixtures and results${updated ? ` · ${updated}` : ''}`}</p>
+          <p>{demo ? `${demoViews.length || ''} simulated matches across ${leagues.length || 4} leagues` : `Live matches, fixtures and results${updated ? `, ${updated}` : ''}`}</p>
         </div>
         {!demo && real.data?.configured && <div className="ph__end"><button type="button" className="btn btn--secondary btn--sm" onClick={() => real.refresh()}><RotateCw size={15} className={real.loading ? 'spin' : ''} aria-hidden="true" />Refresh</button></div>}
       </header>
