@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Star, BarChart3, RotateCw } from 'lucide-react';
 import { usePrefs } from '../hooks/usePrefs.jsx';
 import { navigate } from '../router.jsx';
@@ -10,6 +10,11 @@ import { cycleBalls, inningsSeries, oversOf } from '../lib/balls.js';
 import { Slot } from '../components/ui.jsx';
 import Commentary from '../components/Commentary.jsx';
 import Chat from '../components/Chat.jsx';
+import { GroundTab } from '../components/ground.jsx';
+import { useCycleBalls } from '../hooks/useCycleBalls.js';
+
+// Three.js is large: it loads only when someone opens the 3D tab.
+const Ground3D = lazy(() => import('../components/Ground3D.jsx'));
 import { useRoomChat } from '../hooks/useRealDetail.js';
 import { winEstimate, projectedTotal } from '../lib/match.js';
 import { ago, fmtDate } from '../lib/format.js';
@@ -40,8 +45,8 @@ function insights(innings, v) {
 }
 
 const TABS = [
-  { id: 'live', label: 'Live' }, { id: 'card', label: 'Scorecard' }, { id: 'overs', label: 'Overs' },
-  { id: 'charts', label: 'Charts' }, { id: 'commentary', label: 'Commentary' }, { id: 'chat', label: 'Chat' }, { id: 'info', label: 'Info' },
+  { id: 'live', label: 'Live' }, { id: '3d', label: '3D view' }, { id: 'card', label: 'Scorecard' }, { id: 'overs', label: 'Overs' },
+  { id: 'charts', label: 'Charts' }, { id: 'ground', label: 'Ground' }, { id: 'commentary', label: 'Commentary' }, { id: 'chat', label: 'Chat' }, { id: 'info', label: 'Info' },
 ];
 const ALIAS = { summary: 'live' };
 
@@ -171,6 +176,8 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
   const byInn = useMemo(() => (mode === 'demo' && v ? cycleBalls(m?.balls, v.matchNo) : {}), [mode, m?.balls, v?.matchNo]);
   const seriesBy = useMemo(() => innings.map((x, i) => inningsSeries(x, byInn[i + 1] || [])), [innings, byInn]);
   const hasBalls = Object.keys(byInn).length > 0;
+  const cycle = useCycleBalls(mode === 'demo' ? v?.id : null, mode === 'demo' ? v?.matchNo : null, mode === 'demo' ? m?.balls || [] : []);
+  const teamMap = useMemo(() => Object.fromEntries((v?.teams || []).map((t, i) => [t.code || t.short, { ...t, color: teamColors(v.teams)[i] }])), [v?.teams]);
 
   if (!v) {
     return (
@@ -242,7 +249,8 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
     </>
   );
 
-  const tabs = TABS.filter((t) => (t.id !== 'commentary' || mode === 'demo') && (t.id !== 'overs' || innings.length));
+  // 3D and Ground need ball-by-ball data, which only the simulator has.
+  const tabs = TABS.filter((t) => (!['commentary', '3d', 'ground'].includes(t.id) || mode === 'demo') && (t.id !== 'overs' || innings.length));
   const maxOvers = v.limitBalls ? v.limitBalls / 6 : null;
   const infoTab = (
     <div className="cols">
@@ -330,6 +338,8 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
           : view === 'overs' && innings.length ? <OversList innings={innings} seriesBy={seriesBy} cols={innCols} active={active} setInn={setInn} />
             : view === 'commentary' && feed ? <section className="panel panel--flush">{feed}</section>
               : view === 'chat' ? <Chat matchId={v.chatId} messages={mode === 'demo' ? m.chat : room.messages} onSent={room.reload} viewers={mode === 'demo' ? m.viewers : null} />
+              : view === '3d' && mode === 'demo' ? <Suspense fallback={<div className="g3d g3d--off"><p>Loading the ground</p></div>}><Ground3D balls={cycle} teams={teamMap} /></Suspense>
+              : view === 'ground' && mode === 'demo' ? <GroundTab balls={cycle} innings={innings} />
               : view === 'charts' ? charts
                 : view === 'info' ? infoTab : liveTab}
       </div>

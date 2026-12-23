@@ -160,6 +160,17 @@ export function createStore(db) {
        FROM real_picks p JOIN users u ON u.id = p.user_id GROUP BY p.user_id, u.name ORDER BY points DESC, won DESC, picks ASC LIMIT ?`, [limit]),
 
     // ---- innings summaries (G2)
+    saveResult: (matchId, cycle, data, ts = Date.now()) =>
+      db.run('INSERT INTO results (match_id, cycle, data, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING', [matchId, cycle, JSON.stringify(data), ts]),
+    async hasResult(matchId, cycle) {
+      return !!(await db.get('SELECT 1 AS x FROM results WHERE match_id = ? AND cycle = ?', [matchId, cycle]));
+    },
+    async results(limit = 2000) {
+      const rows = await db.all('SELECT * FROM results ORDER BY created_at DESC LIMIT ?', [limit]);
+      return rows.map((r) => ({ matchId: r.match_id, cycle: r.cycle, ts: Number(r.created_at), ...JSON.parse(r.data) }));
+    },
+    // Keep the last 60 matches of each fixture: about 1,400 small rows across 24 fixtures.
+    pruneResults: (matchId, beforeCycle) => db.run('DELETE FROM results WHERE match_id = ? AND cycle < ?', [matchId, beforeCycle]),
     saveSummary: (matchId, cycle, innings, data) =>
       db.run('INSERT INTO summaries (match_id, cycle, innings, data, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING', [matchId, cycle, innings, JSON.stringify(data), Date.now()]),
     async summaries(matchId, cycle) {

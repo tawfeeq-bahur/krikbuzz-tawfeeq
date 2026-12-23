@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Home as HomeIcon, BarChart3, Trophy, CalendarDays, Bell, LogOut, Settings as Gear, User, Repeat, ShieldCheck, Medal, CloudOff, LineChart, Search, ChevronRight } from 'lucide-react';
+import { Home as HomeIcon, BarChart3, Trophy, CalendarDays, Bell, LogOut, Settings as Gear, User, Repeat, ShieldCheck, Medal, CloudOff, LineChart, Search, ChevronRight, ListChecks, Users, Shield, Award, Flag } from 'lucide-react';
 import { useMatch } from './hooks/useMatch.js';
 import { useAuth } from './hooks/useAuth.jsx';
 import { usePrefs } from './hooks/usePrefs.jsx';
@@ -29,17 +29,29 @@ import Notifications from './pages/Notifications.jsx';
 import Settings from './pages/Settings.jsx';
 import Admin from './pages/Admin.jsx';
 import NotFound from './pages/NotFound.jsx';
+import { Standings, Players, Teams, TeamPage, Records, Results } from './pages/Season.jsx';
 
-const TABS = [
-  { to: '/', label: 'Home', icon: HomeIcon },
-  { to: '/matches', label: 'Matches', icon: CalendarDays },
-  { to: '/scorecard', label: 'Match centre', short: 'Match', icon: BarChart3 },
-  { to: '/predict', label: 'Predict', icon: Trophy },
-  { to: '/leaderboard', label: 'Leaderboard', short: 'Ranks', icon: Medal },
+const NAV = {
+  home: { to: '/', label: 'Home', icon: HomeIcon },
+  matches: { to: '/matches', label: 'Matches', icon: CalendarDays },
+  centre: { to: '/scorecard', label: 'Match centre', short: 'Match', icon: BarChart3 },
+  results: { to: '/results', label: 'Results', icon: Flag },
+  predict: { to: '/predict', label: 'Predict', icon: Trophy },
+  fans: { to: '/leaderboard', label: 'Leaderboard', short: 'Ranks', icon: Medal },
+  standings: { to: '/standings', label: 'Standings', short: 'Season', icon: ListChecks },
+  players: { to: '/players', label: 'Players', icon: Users },
+  teams: { to: '/teams', label: 'Teams', icon: Shield },
+  records: { to: '/records', label: 'Records', icon: Award },
+};
+const SIDE = [
+  ['Watch', [NAV.home, NAV.matches, NAV.centre, NAV.results]],
+  ['Play', [NAV.predict, NAV.fans]],
+  ['Season', [NAV.standings, NAV.players, NAV.teams, NAV.records]],
 ];
-const SIDE_MAIN = TABS.slice(0, 3);
-const SIDE_ME = TABS.slice(3);
-const TITLES = { '': 'Home', matches: 'Matches', scorecard: 'Match centre', predict: 'Predict', ask: 'Ask Krik', leaderboard: 'Leaderboard', stats: 'Statistics', profile: 'Profile', notifications: 'Notifications', settings: 'Settings', admin: 'Admin', welcome: 'Welcome' };
+// Phones: five tabs. The season pages share one tab and move between each other with SeasonNav.
+const TABS = [NAV.home, NAV.matches, NAV.centre, NAV.predict, NAV.standings];
+const SEASON_PATHS = ['/standings', '/players', '/teams', '/records', '/results', '/leaderboard'];
+const TITLES = { '': 'Home', matches: 'Matches', scorecard: 'Match centre', predict: 'Predict', ask: 'Ask Krik', leaderboard: 'Leaderboard', standings: 'Standings', players: 'Players', teams: 'Teams', records: 'Records', results: 'Results', stats: 'Statistics', profile: 'Profile', notifications: 'Notifications', settings: 'Settings', admin: 'Admin', welcome: 'Welcome' };
 const STATE_ORDER = { live: 0, upcoming: 1, result: 2 };
 
 /** Which tab is current. A match opened from the list (/matches/:id) is a scorecard. */
@@ -203,6 +215,12 @@ export default function App() {
   else if (p[0] === 'chat' && p.length === 1) page = <ChatPage {...ctx} />;
   else {
     if (p[0] === 'ask' && p.length === 1) page = <AskPage {...ctx} />;
+    else if (p[0] === 'standings' && p.length === 1) page = <Standings />;
+    else if (p[0] === 'players' && p.length === 1) page = <Players />;
+    else if (p[0] === 'teams' && p.length === 1) page = <Teams />;
+    else if (p[0] === 'teams' && p.length === 2) page = <TeamPage code={decodeURIComponent(p[1]).toUpperCase()} openDemo={(id, to) => { if (mode !== 'demo') setMode('demo'); openDemo(id, to); }} />;
+    else if (p[0] === 'records' && p.length === 1) page = <Records />;
+    else if (p[0] === 'results' && p.length === 1) page = <Results />;
     else if (p[0] === 'leaderboard' && p.length === 1) page = <Leaderboard overTick={overTick} mode={mode} query={route.query} demoId={demoId} />;
     else if (p[0] === 'profile' && p.length === 1) page = <Profile mode={mode} />;
     else if (p[0] === 'stats' && p.length === 1) page = <Stats mode={mode} />;
@@ -236,14 +254,12 @@ export default function App() {
       <aside className="side" aria-label="Main">
         <Link className="brand" to="/" aria-label="Krikbuzz home"><Logo size={26} /><span className="brand__word">krikbuzz</span></Link>
         <nav className="nav" aria-label="Sections">
-          <p className="nav__h">Watch</p>
-          <ul>
-            {SIDE_MAIN.map((n) => <NavLink key={n.to} n={n} />)}
-          </ul>
-          <p className="nav__h">Play</p>
-          <ul>
-            {SIDE_ME.map((n) => <NavLink key={n.to} n={n} />)}
-          </ul>
+          {SIDE.map(([h, items]) => (
+            <div key={h} className="nav__g">
+              <p className="nav__h">{h}</p>
+              <ul>{items.map((n) => <NavLink key={n.to} n={n} />)}</ul>
+            </div>
+          ))}
         </nav>
         <div className="side__foot">
           <div className="source">
@@ -314,7 +330,7 @@ export default function App() {
       <AskFab v={v} page={p[0] || 'home'} mode={mode} button={false} />
       <nav className="tabs" aria-label="Sections">
         {TABS.map((n) => (
-          <Link key={n.to} to={n.to} className="tab" aria-current={tab === n.to ? 'page' : undefined}>
+          <Link key={n.to} to={n.to} className="tab" aria-current={tab === n.to || (n.to === '/standings' && SEASON_PATHS.includes(tab)) ? 'page' : undefined}>
             <n.icon size={20} aria-hidden="true" />
             <span>{n.short || n.label}</span>
           </Link>

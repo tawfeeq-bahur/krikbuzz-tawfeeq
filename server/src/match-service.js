@@ -8,6 +8,7 @@
 // With Redis, leadership is a lock (SET NX PX) so if the leader dies another instance takes
 //   over within a few seconds and continues from the last stored seq.
 import { applyDelivery, newMatchState, replay, nextPredictableOver, scorecard, bucketFor, scorePrediction, currentInnings } from './engine/cricket.js';
+import { resultRecord, buildStats } from './stats.js';
 import { randomOutcome, makeRng } from './engine/outcomes.js';
 import { TEAMS, demoMatches } from './engine/teams.js';
 import { buildFacts } from './ai/ask.js';
@@ -121,6 +122,11 @@ export function createMatchService({ store, pubsub, cfg, ai, push, log = console
       for (const p of await store.stalePredictions(row.id, state.cycle)) await store.settlePrediction(p.id, 0, null, 'void');
     }
 
+    // Matches finished before results were kept still have their balls for two cycles.
+    for (const m of matches.values()) {
+      for (const c of [m.state.cycle - 2, m.state.cycle - 1]) await recordResult(m, c).catch(() => {});
+    }
+
     // Followers keep their state in sync from the bus.
     pubsub.subscribe((matchId, raw) => {
       if (isLeader) return;
@@ -147,6 +153,7 @@ export function createMatchService({ store, pubsub, cfg, ai, push, log = console
       const c = templateCommentary(ball);
       await store.setCommentary(m.meta.id, ball.seq, c, 'template');
       if (ball.endOfInnings) await summariseInnings(m, ball);
+    if (ball.endOfMatch) await recordResult(m, ball.cycle).catch((e) => log.error('[results]', e.message));
     }
   }
 
@@ -244,6 +251,26 @@ export function createMatchService({ store, pubsub, cfg, ai, push, log = console
         url: `/?match=${m.meta.id}`,
       }).catch(() => {});
     }
+  }
+
+  // Save a finished match's compact scorecard for standings, player stats and records.
+  async function recordResult(m, cycle) {
+    if (cycle < 1 || await store.hasResult(m.meta.id, cycle)) return;
+    const balls = await store.cycleBalls(m.meta.id, cycle);
+    if (!balls.length || !balls[balls.length - 1].endOfMatch) return;
+    const st = replay(m.meta, cycle, m.meta.oversPerInnings, balls);
+    await store.saveResult(m.meta.id, cycle, resultRecord(m.meta, st), balls[balls.length - 1].ts);
+    await store.pruneResults(m.meta.id, cycle - 60);
+    statsCache = null;
+  }
+
+  let statsCache = null;
+  async function stats() {
+    if (statsCache && Date.now() - statsCache.at < 15000) return statsCache.data;
+    const fixtures = [...matches.values()].map((m) => m.meta);
+    const data = buildStats({ fixtures, teams: TEAMS, results: await store.results(3000) });
+    statsCache = { at: Date.now(), data };
+    return data;
   }
 
   async function settleOver(m, ball) {
@@ -356,6 +383,7 @@ export function createMatchService({ store, pubsub, cfg, ai, push, log = console
     control,
     leaderboard,
     factsFor,
+    stats,
     bowl: (id, outcome) => bowl(get(id), outcome),
     nextOver: (id) => nextPredictableOver(get(id).state),
     isLeader: () => isLeader,

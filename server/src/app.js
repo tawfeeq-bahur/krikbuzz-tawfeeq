@@ -137,6 +137,8 @@ export async function createApp(cfg, log = console) {
 
   // ---------- matches & balls
   api.get('/matches', (_req, res) => res.json({ matches: matches.list() }));
+  // Season numbers from finished simulator matches: standings, players, teams, records.
+  api.get('/sim/stats', wrap(async (_req, res) => { res.set('Cache-Control', 'public, max-age=10'); res.json(await matches.stats()); }));
   api.get('/matches/:id', wrap(async (req, res) => { matchOr404(req); res.json(await matches.snapshot(req.params.id)); }));
   api.get('/matches/:id/scorecard', wrap(async (req, res) => { matchOr404(req); const s = await matches.snapshot(req.params.id); res.json({ scorecard: s.scorecard, lastSeq: s.lastSeq }); }));
   api.get('/matches/:id/balls', wrap(async (req, res) => {

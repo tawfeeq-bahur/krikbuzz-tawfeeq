@@ -88,6 +88,15 @@ const SCHEMA = (pg) => {
       created_at BIGINT NOT NULL,
       PRIMARY KEY (match_id, user_id)
     )`,
+    // One row per finished simulator match: the compact scorecard behind standings,
+    // player stats and records. Balls are pruned after two matches; these stay longer.
+    `CREATE TABLE IF NOT EXISTS results (
+      match_id TEXT NOT NULL,
+      cycle INTEGER NOT NULL,
+      data TEXT NOT NULL,
+      created_at BIGINT NOT NULL,
+      PRIMARY KEY (match_id, cycle)
+    )`,
     `CREATE TABLE IF NOT EXISTS kv (
       k TEXT PRIMARY KEY,
       v TEXT NOT NULL
