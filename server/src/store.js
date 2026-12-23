@@ -24,12 +24,19 @@ export function createStore(db) {
 
     // ---- matches
     async upsertMatch(m) {
-      const existing = await db.get('SELECT id FROM matches WHERE id = ?', [m.id]);
-      if (existing) return;
+      // Returns true when an existing fixture's settings changed (e.g. longer overs).
+      const existing = await db.get('SELECT id, config FROM matches WHERE id = ?', [m.id]);
+      if (existing) {
+        const next = JSON.stringify(m.config || {});
+        if (existing.config === next) return false;
+        await db.run('UPDATE matches SET title = ?, config = ? WHERE id = ?', [m.title, next, m.id]);
+        return true;
+      }
       await db.run(
         'INSERT INTO matches (id, title, team_a, team_b, config, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
         [m.id, m.title, m.teamA, m.teamB, JSON.stringify(m.config || {}), 'live', Date.now()],
       );
+      return false;
     },
     listMatches: () => db.all('SELECT * FROM matches ORDER BY created_at'),
     getMatch: (id) => db.get('SELECT * FROM matches WHERE id = ?', [id]),

@@ -20,3 +20,21 @@ test('featured matches run beside the leagues and stay out of season tables', as
     assert.ok(stats.teams.every((t) => !['IN', 'SL', 'THU'].includes(t.code)));
   } finally { await s.close(); }
 });
+
+test('a fixture whose overs change starts a fresh match on the next boot', async () => {
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const file = join(mkdtempSync(join(tmpdir(), 'kb-')), 'db.sqlite');
+  const get = async (s) => (await (await fetch(`${s.base}/api/matches`)).json()).matches.find((m) => m.id === 'demo');
+  let s = await startServer({ sqlitePath: file, oversPerInnings: 5 });
+  await new Promise((r) => setTimeout(r, 1500));
+  const before = await get(s);
+  await s.close();
+  s = await startServer({ sqlitePath: file, oversPerInnings: 20 });
+  try {
+    const after = await get(s);
+    assert.equal(after.oversPerInnings, 20);
+    assert.equal(after.cycle, before.cycle + 1);
+  } finally { await s.close(); }
+});

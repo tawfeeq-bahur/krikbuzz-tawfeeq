@@ -90,11 +90,14 @@ export function createMatchService({ store, pubsub, cfg, ai, push, log = console
     }
   }
 
-  async function load(meta) {
+  async function load(meta, restart = false) {
     const last = await store.lastBall(meta.id);
+    // New settings (say 5 overs became 20) start a fresh match rather than stretch a half-played
+    // one. The mark stays on meta so a later reload (becoming leader) keeps the fresh match.
+    if (restart && last && !last.endOfMatch) meta.freshFrom = last.cycle + 1;
     let state;
     if (!last) state = newMatchState(meta, 1, meta.oversPerInnings);
-    else if (last.endOfMatch) state = newMatchState(meta, last.cycle + 1, meta.oversPerInnings);
+    else if (last.endOfMatch || (meta.freshFrom && last.cycle < meta.freshFrom)) state = newMatchState(meta, Math.max(last.cycle + 1, meta.freshFrom || 0), meta.oversPerInnings);
     else state = replay(meta, last.cycle, meta.oversPerInnings, await store.cycleBalls(meta.id, last.cycle));
     state.lastSeq = last ? last.seq : 0;
     return state;
@@ -103,20 +106,21 @@ export function createMatchService({ store, pubsub, cfg, ai, push, log = console
   async function init() {
     await ensureSampleFans();
     const fixtures = [...demoMatches(cfg.demoMatches), ...(cfg.featuredMatches ? featuredMatches() : [])];
-    for (const f of fixtures) await store.upsertMatch({ ...f, config: { oversPerInnings: f.oversPerInnings || cfg.oversPerInnings, venue: f.venue } });
+    const changed = new Set();
+    for (const f of fixtures) if (await store.upsertMatch({ ...f, config: { oversPerInnings: f.oversPerInnings || cfg.oversPerInnings, venue: f.venue } })) changed.add(f.id);
     const rows = new Map((await store.listMatches()).map((r) => [r.id, r]));
     // Fixture order, so the list always reads demo, d02, d03...
     for (const [index, { id }] of fixtures.entries()) {
       const row = rows.get(id);
       const conf = JSON.parse(row.config || '{}');
       const meta = { id: row.id, title: row.title, teamA: row.team_a, teamB: row.team_b, venue: conf.venue, oversPerInnings: conf.oversPerInnings || cfg.oversPerInnings };
-      const state = await load(meta);
+      const state = await load(meta, changed.has(row.id));
       // Every match has its own random stream, clock and controls. The others run at
       // slightly different speeds so they never tick in step.
       const seed = cfg.simSeed && (index ? `${cfg.simSeed}:${id}` : cfg.simSeed);
       matches.set(row.id, {
         meta, state, index, rng: makeRng(seed), timer: null, paused: row.status === 'paused',
-        intervalMs: index ? Math.round(cfg.ballIntervalMs * (0.9 + ((index * 7) % 10) / 20)) : cfg.ballIntervalMs, forced: [],
+        intervalMs: index ? Math.round((cfg.otherBallMs || cfg.ballIntervalMs) * (0.9 + ((index * 7) % 10) / 50)) : cfg.ballIntervalMs, forced: [],
       });
       // Predictions left open by an old cycle (e.g. server restarted mid-match) are void.
       for (const p of await store.stalePredictions(row.id, state.cycle)) await store.settlePrediction(p.id, 0, null, 'void');

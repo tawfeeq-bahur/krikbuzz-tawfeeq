@@ -4,9 +4,11 @@ import { useEffect, useState } from 'react';
 const listeners = new Set();
 export function navigate(to, { replace = false } = {}) {
   if (to === location.pathname + location.search) return;
+  const from = location.pathname;
   history[replace ? 'replaceState' : 'pushState'](null, '', to);
   listeners.forEach((l) => l());
-  window.scrollTo({ top: 0 });
+  // A new page starts at the top. A tab or filter on the same page keeps your place.
+  if (new URL(to, location.href).pathname !== from) window.scrollTo({ top: 0 });
 }
 
 export function useRoute() {

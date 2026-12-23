@@ -22,8 +22,12 @@ export function loadConfig(overrides = {}) {
     adminPassword: env.ADMIN_PASSWORD || 'admin12345',
     // Ball simulator.
     simulator: bool(env.SIMULATOR, true),
-    ballIntervalMs: num(env.BALL_INTERVAL_MS, 2500),
-    oversPerInnings: num(env.OVERS_PER_INNINGS, 5),
+    // The headline "demo" match keeps a ball at least every 3 s. The others go at a
+    // broadcast pace, a few seconds between balls.
+    ballIntervalMs: num(env.BALL_INTERVAL_MS, 2900),
+    otherBallMs: num(env.OTHER_BALL_MS, 4500),
+    // T20 by default; some fixtures are 50-over games.
+    oversPerInnings: num(env.OVERS_PER_INNINGS, 20),
     // How many simulated matches run side by side (1-24).
     demoMatches: num(env.DEMO_MATCHES, 24),
     // Five featured matches with real team names for the Home carousel (fictional players).

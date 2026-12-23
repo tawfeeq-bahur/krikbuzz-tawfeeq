@@ -24,6 +24,8 @@ export async function startServer({ fresh = true, ...overrides } = {}) {
     adminEmail: 'admin@test.local',
     adminPassword: 'admin-pass-123',
     ballIntervalMs: 100,
+    otherBallMs: overrides.ballIntervalMs ?? 100,
+    oversPerInnings: 5,
     simSeed: 'tests',
     demoMatches: 1,
     featuredMatches: false,

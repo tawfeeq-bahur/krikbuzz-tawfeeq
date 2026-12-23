@@ -119,8 +119,8 @@ export function Manhattan({ innings, maxOvers, colors = SERIES }) {
                     const wk = inn.fow.filter((w) => wicketOver(w) === o).length;
                     return (
                       <g key={inn.key}>
-                        <path d={barPath(x, y(v), bw, Math.max(v ? 2 : 0, y(0) - y(v)))} fill={colors[inn.__i ?? i]} opacity={tip && tip.o !== o ? 0.45 : 1} />
-                        {Array.from({ length: wk }, (_, k) => <circle key={k} cx={x + bw / 2} cy={y(v) - 8 - k * 11} r={4.5} fill={WICKET} stroke={SURFACE} strokeWidth={2} />)}
+                        <path className="g-grow" d={barPath(x, y(v), bw, Math.max(v ? 2 : 0, y(0) - y(v)))} fill={colors[inn.__i ?? i]} opacity={tip && tip.o !== o ? 0.45 : 1} />
+                        {Array.from({ length: wk }, (_, k) => <circle className="g-pop" key={k} cx={x + bw / 2} cy={y(v) - 8 - k * 11} r={4.5} fill={WICKET} stroke={SURFACE} strokeWidth={2} />)}
                       </g>
                     );
                   })}
@@ -176,7 +176,7 @@ export function Worm({ innings, maxOvers, target, colors = SERIES }) {
             {target ? <g><line x1={pad.l} x2={W - pad.r} y1={Y(target)} y2={Y(target)} stroke={AXIS} strokeDasharray="3 4" /><text x={pad.l + 4} y={Y(target) - 6} className="viz__axis">Target {target}</text></g> : null}
             {hover !== null && <line x1={X(hover)} x2={X(hover)} y1={pad.t} y2={pad.t + ih} stroke="rgba(17, 26, 44, 0.39)" />}
             {series.map((s, i) => <path key={s.inn.key} d={line(s.pts)} fill="none" stroke={colors[s.inn.__i]} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />)}
-            {series.map((s) => s.wk.map((p) => <circle key={`${s.inn.key}${p.w.wicket}`} cx={X(p.x)} cy={Y(p.y)} r={4.5} fill={WICKET} stroke={SURFACE} strokeWidth={2} />))}
+            {series.map((s) => s.wk.map((p) => <circle className="g-pop" key={`${s.inn.key}${p.w.wicket}`} cx={X(p.x)} cy={Y(p.y)} r={4.5} fill={WICKET} stroke={SURFACE} strokeWidth={2} />))}
             {hover !== null && series.map((s, i) => s.pts[hover] && <circle key={i} cx={X(s.pts[hover].x)} cy={Y(s.pts[hover].y)} r={4} fill={colors[s.inn.__i]} stroke={SURFACE} strokeWidth={2} />)}
             {ends.map((e) => { const s = series[e.i]; const t = s.inn.total; return (
               <text key={e.i} x={e.x + 8} y={(e.ly ?? e.y) + 4} className="viz__end">{s.inn.short} <tspan className="viz__endv">{t ? `${t.runs}/${t.wickets}` : s.pts[s.pts.length - 1].y}</tspan></text>
@@ -366,7 +366,7 @@ export function ChaseCard({ v, colors = SERIES }) {
       <div className="chase">
         <svg width="150" height="150" viewBox="0 0 150 150" role="img" aria-label={`${v.runs} of ${v.target} scored, ${need} needed`}>
           <circle cx="75" cy="75" r={R} fill="none" stroke="rgba(17, 26, 44, .08)" strokeWidth="12" />
-          <circle cx="75" cy="75" r={R} fill="none" stroke={batCol} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${C * done} ${C}`} transform="rotate(-90 75 75)" />
+          <circle cx="75" cy="75" r={R} fill="none" stroke={batCol} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${C * done} ${C}`} transform="rotate(-90 75 75)" style={{ transition: 'stroke-dasharray .7s ease' }} />
           <text x="75" y="76" textAnchor="middle" className="ring__big">{need}</text>
           <text x="75" y="96" textAnchor="middle" className="viz__axis">to win</text>
         </svg>

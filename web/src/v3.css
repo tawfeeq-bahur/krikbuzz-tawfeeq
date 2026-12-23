@@ -721,3 +721,23 @@
 .mx__grid > * { min-width: 0; }
 .mt__top { min-width: 0; }
 .mt__league { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Charts move with the match ---------- */
+.gw__side--on { fill: #fff; font-weight: 700; }
+.pm__lab--on { fill: #fff; font-weight: 700; }
+.legend__key--ring { box-shadow: 0 0 0 1px rgba(17, 26, 44, .35); }
+.gw svg, .pm svg { border-radius: 12px; }
+/* New marks arrive: a shot line draws out from the bat, its dot pops, a bar grows. */
+.g-draw { stroke-dasharray: 1; stroke-dashoffset: 0; animation: gDraw .7s ease-out; }
+.g-pop { transform-box: fill-box; transform-origin: center; animation: gPop .45s cubic-bezier(.3, 1.6, .5, 1); }
+.g-grow { transform-box: fill-box; transform-origin: bottom; animation: gGrow .5s ease-out; }
+@keyframes gDraw { from { stroke-dashoffset: 1; } }
+@keyframes gPop { from { transform: scale(.3); } }
+@keyframes gGrow { from { transform: scaleY(.15); } }
+/* Bars ease to their new length instead of jumping. */
+.zt__bar i, .hbar__t i, .pc__bar i, .ss__c i, .drw__bar i, .wp__bar i, .lg td { transition: width .6s ease, height .6s ease, background-color .6s ease; }
+@media (prefers-reduced-motion: reduce) { .g-draw, .g-pop, .g-grow { animation: none; } .zt__bar i, .hbar__t i, .pc__bar i, .ss__c i, .lg td { transition: none; } }
+
+/* ---------- Steady layout: changing numbers never push other things around ---------- */
+#mc-panel { min-height: 100vh; }
+.num, .st td, .zt td, .lg td { font-variant-numeric: tabular-nums; }

@@ -81,7 +81,7 @@ export function demoMatches(count) {
       teamA: a,
       teamB: b,
       venue: `${ground}, ${FRANCHISES[i * 2][1]}`,
-      oversPerInnings: i % 4 === 3 ? 10 : null, // every fourth one is a longer T10
+      oversPerInnings: i % 4 === 3 ? 50 : null, // every fourth one is a 50-over game
     };
   });
   return [DEMO_MATCH, ...rest];
@@ -120,8 +120,8 @@ export function featuredMatches() {
     { id: 'f01', title: 'Big Bash League', teamA: 'THU', teamB: 'STR', venue: 'Sydney Showground Stadium, Sydney', oversPerInnings: null },
     { id: 'f02', title: 'India v Sri Lanka T20Is', teamA: 'IN', teamB: 'SL', venue: 'Eden Gardens, Kolkata', oversPerInnings: null },
     { id: 'f03', title: 'ILT20 Final', teamA: 'KR', teamB: 'GG', venue: 'Dubai International Stadium, Dubai', oversPerInnings: null },
-    { id: 'f04', title: 'Australia v New Zealand', teamA: 'AUS', teamB: 'NZ', venue: 'Perth Stadium, Perth', oversPerInnings: 10 },
-    { id: 'f05', title: 'India Women v South Africa Women', teamA: 'INW', teamB: 'SAW', venue: 'Chinnaswamy Stadium, Bengaluru', oversPerInnings: 10 },
+    { id: 'f04', title: 'Australia v New Zealand', teamA: 'AUS', teamB: 'NZ', venue: 'Perth Stadium, Perth', oversPerInnings: 50 },
+    { id: 'f05', title: 'India Women v South Africa Women', teamA: 'INW', teamB: 'SAW', venue: 'Chinnaswamy Stadium, Bengaluru', oversPerInnings: 50 },
   ];
 }
 export const isFeatured = (id) => /^f\d\d$/.test(id);
