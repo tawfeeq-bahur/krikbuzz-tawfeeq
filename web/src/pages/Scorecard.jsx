@@ -2,8 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Star, BarChart3, RotateCw } from 'lucide-react';
 import { usePrefs } from '../hooks/usePrefs.jsx';
 import { navigate } from '../router.jsx';
-import { PageHeader, Section, Segmented, Empty, StatusPill } from '../components/ui.jsx';
-import { ScoreCard, SourceChips } from '../components/match.jsx';
+import { PageHeader, Section, Segmented, Empty } from '../components/ui.jsx';
+import { SourceChips } from '../components/match.jsx';
+import { MatchHeader, BroadcastBoard, Sparkline } from '../components/board.jsx';
+import { BallChart, Momentum, HeatStrip, MatchPulse } from '../components/terminal.jsx';
+import { cycleBalls, inningsSeries, oversOf } from '../lib/balls.js';
+import { Slot } from '../components/ui.jsx';
 import Commentary from '../components/Commentary.jsx';
 import { winEstimate, projectedTotal } from '../lib/match.js';
 import { ago, fmtDate } from '../lib/format.js';
@@ -33,9 +37,13 @@ function insights(innings, v) {
   return out;
 }
 
-const TABS = [{ id: 'summary', label: 'Summary' }, { id: 'card', label: 'Scorecard' }, { id: 'commentary', label: 'Commentary' }, { id: 'charts', label: 'Charts' }];
+const TABS = [
+  { id: 'live', label: 'Live' }, { id: 'card', label: 'Scorecard' }, { id: 'overs', label: 'Overs' },
+  { id: 'charts', label: 'Charts' }, { id: 'commentary', label: 'Commentary' }, { id: 'info', label: 'Info' },
+];
+const ALIAS = { summary: 'live' };
 
-/** Underlined tabs. Arrow keys move between them. */
+/** Pill tabs. Arrow keys move between them. */
 function Tabs({ tabs, value, onChange }) {
   const onKey = (e) => {
     const i = tabs.findIndex((t) => t.id === value);
@@ -47,9 +55,103 @@ function Tabs({ tabs, value, onChange }) {
     requestAnimationFrame(() => document.getElementById(`tab-${n.id}`)?.focus());
   };
   return (
-    <div className="utabs" role="tablist" aria-label="Match centre" onKeyDown={onKey}>
-      {tabs.map((t) => <button key={t.id} id={`tab-${t.id}`} type="button" role="tab" aria-selected={value === t.id} aria-controls="mc-panel" tabIndex={value === t.id ? 0 : -1} className="utabs__t" onClick={() => onChange(t.id)}>{t.label}</button>)}
+    <div className="ptabs" role="tablist" aria-label="Match centre" onKeyDown={onKey}>
+      {tabs.map((t) => <button key={t.id} id={`tab-${t.id}`} type="button" role="tab" aria-selected={value === t.id} aria-controls="mc-panel" tabIndex={value === t.id ? 0 : -1} className="ptabs__t" onClick={() => onChange(t.id)}>{t.label}</button>)}
     </div>
+  );
+}
+
+/** Every over, newest first: its balls, runs and the score at the end. */
+function OversList({ innings, seriesBy, cols, active, setInn }) {
+  const idx = innings.indexOf(active);
+  const series = seriesBy[idx] || [];
+  const overs = oversOf(series);
+  return (
+    <>
+      {innings.length > 1 && <Segmented label="Innings" value={active.key} onChange={setInn} options={innings.map((x, i) => ({ id: x.key, label: `${x.short}, ${ORD[i] || `${i + 1}th`}` }))} />}
+      {overs.length ? (
+        <ol className="ovl" aria-label={`${active.team}, overs newest first`}>
+          {overs.map((o) => (
+            <li key={o.over} className="ovl__r">
+              <span className="ovl__n num" style={{ '--tc': cols[idx] }}>Ov {o.over + 1}</span>
+              <span className="ovl__who">{o.balls[0]?.raw?.bowler || (o.agg ? 'Before you joined' : '')}<small>{o.balls.length ? `${o.wickets ? `${o.wickets} wicket${o.wickets > 1 ? 's' : ''} · ` : ''}${o.balls.filter((e) => e.legal).length} legal balls` : 'Ball detail not held for this over'}</small></span>
+              <span className="ovl__balls">{o.balls.map((e) => <Slot key={e.key} ball={e.raw} />)}</span>
+              <span className="ovl__r2 num"><b>{o.runs}</b><small>{active.short} {o.end}</small></span>
+            </li>
+          ))}
+        </ol>
+      ) : <div className="panel"><Empty small title="No overs yet" /></div>}
+    </>
+  );
+}
+
+/** Trading-style match terminal: per-ball bars, running totals, momentum, every ball, win pulse. */
+function Terminal({ v, innings, seriesBy, cols, innCols, hasBalls }) {
+  const [show, setShow] = useState('both');
+  const [unit, setUnit] = useState(hasBalls ? 'ball' : 'over');
+  const slots = v.limitBalls || Math.max(6, ...innings.map((x) => x.overRuns.length * 6));
+  const lanes = innings.map((x, i) => ({ key: x.key, short: x.short, color: innCols[i], series: seriesBy[i] || [], overRuns: x.overRuns }))
+    .filter((l, i) => show === 'both' || String(i) === show);
+  const chaseIdx = innings.length > 1 ? v.teams.findIndex((t) => t.short === innings[1].short || t.code === innings[1].short) : -1;
+  const proj = v.state === 'live' ? projectedTotal(v) : null;
+  const tot = innings.reduce((a, x) => a + (seriesBy[innings.indexOf(x)] || []).filter((e) => !e.agg).length, 0);
+  const four = innings.flatMap((x, i) => (seriesBy[i] || [])).filter((e) => e.four).length;
+  const six = innings.flatMap((x, i) => (seriesBy[i] || [])).filter((e) => e.six).length;
+  const dots = innings.flatMap((x, i) => (seriesBy[i] || [])).filter((e) => !e.agg && !e.runs && !e.wicket).length;
+  return (
+    <section className="term" aria-label="Match terminal">
+      <header className="term__head">
+        <div className="term__kpis num">
+          <div><small>Run rate</small><b>{v.crr != null ? v.crr.toFixed(2) : '-'}</b></div>
+          {v.target ? <div><small>Required</small><b>{v.rrr ? v.rrr.toFixed(2) : '-'}</b></div> : <div><small>Projected</small><b>{proj ?? '-'}</b></div>}
+          {hasBalls && <div><small>Fours · sixes</small><b>{four} · {six}</b></div>}
+          {hasBalls && <div><small>Dot balls</small><b>{dots}<span>/{tot}</span></b></div>}
+        </div>
+        <div className="term__sw">
+          <div className="seg" role="group" aria-label="Teams">
+            <button type="button" aria-pressed={show === 'both'} onClick={() => setShow('both')}>Both</button>
+            {innings.map((x, i) => <button key={x.key} type="button" aria-pressed={show === String(i)} onClick={() => setShow(String(i))}><i style={{ background: innCols[i] }} aria-hidden="true" />{x.short}</button>)}
+          </div>
+          {hasBalls && (
+            <div className="seg" role="group" aria-label="Bars per">
+              <button type="button" aria-pressed={unit === 'ball'} onClick={() => setUnit('ball')}>Ball</button>
+              <button type="button" aria-pressed={unit === 'over'} onClick={() => setUnit('over')}>Over</button>
+            </div>
+          )}
+        </div>
+      </header>
+      <div className="term__grid">
+        <div className="term__main">
+          <div className="term__block">
+            <h3>{unit === 'ball' ? 'Every ball, with the running total' : 'Runs per over, with the running total'}</h3>
+            <BallChart lanes={lanes} slots={slots} target={show === 'both' || String(chaseIdx) === show ? v.target : null} projected={proj} mode={unit} />
+            <p className="term__key"><span><i className="k-bar" />Runs off the ball</span><span><i className="k-wk" />Wicket</span><span><i className="k-ln" />Running total</span>{hasBalls && <span><i className="k-agg" />Over known only as a total</span>}</p>
+          </div>
+          {hasBalls && <div className="term__block"><h3>Momentum <small>runs in the last six deliveries, {lanes[0]?.short} above the line{lanes[1] ? `, ${lanes[1].short} below` : ''}</small></h3><Momentum lanes={lanes} slots={slots} /></div>}
+          {hasBalls && <div className="term__block"><h3>Every delivery <small>dot, single, two, three, four, six, wicket</small></h3><HeatStrip lanes={lanes} slots={slots} /></div>}
+        </div>
+        <aside className="term__side">
+          <h3>Teams</h3>
+          <ul className="term__teams">
+            {innings.map((x, i) => (
+              <li key={x.key}>
+                <span className="tlr__bar" style={{ background: innCols[i] }} aria-hidden="true" />
+                <span className="term__tn"><b>{x.short}</b><small>{x.team}</small></span>
+                <Sparkline values={x.overRuns} slots={v.limitBalls ? v.limitBalls / 6 : undefined} color={innCols[i]} width={84} height={26} />
+                <b className="num">{x.total ? `${x.total.runs}/${x.total.wickets ?? 0}` : '-'}</b>
+              </li>
+            ))}
+          </ul>
+          {chaseIdx >= 0 && hasBalls && (
+            <>
+              <h3>Match pulse <small>chance of winning after each ball</small></h3>
+              <MatchPulse series={seriesBy[1] || []} teams={v.teams} chaseIdx={chaseIdx} limitBalls={v.limitBalls} cols={cols} />
+              <p className="hint">Run-rate model from the score only, not AI.</p>
+            </>
+          )}
+        </aside>
+      </div>
+    </section>
   );
 }
 
@@ -57,12 +159,15 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
   const { isFollowing, toggleFollow } = usePrefs();
   const innings = useMemo(() => (mode === 'demo' ? demoInnings(v?.card, teamName) : realInnings(detail?.data?.scorecard, v?.teams || [])), [mode, v?.card, v?.teams, detail?.data, teamName]);
   const [inn, setInn] = useState(null);
-  const [view, setView] = useState(() => { const t = new URLSearchParams(location.search).get('tab'); return TABS.some((x) => x.id === t) ? t : 'summary'; });
+  const [view, setView] = useState(() => { const q = new URLSearchParams(location.search).get('tab'); const t = ALIAS[q] || q; return TABS.some((x) => x.id === t) ? t : 'live'; });
   const active = innings.find((i) => i.key === inn) || innings[innings.length - 1];
   useEffect(() => { setInn(null); }, [v?.id, innings.length]);
-  const pickView = (x) => { setView(x); navigate(x === 'summary' ? location.pathname : `${location.pathname}?tab=${x}`, { replace: true }); };
+  const pickView = (x) => { setView(x); navigate(x === 'live' ? location.pathname : `${location.pathname}?tab=${x}`, { replace: true }); };
   const cols = v ? teamColors(v.teams) : [SERIES[0], SERIES[1]];
   const innCols = innings.map((x, i) => inningsColor(x, v?.teams || [], cols, SERIES[i % 2]));
+  const byInn = useMemo(() => (mode === 'demo' && v ? cycleBalls(m?.balls, v.matchNo) : {}), [mode, m?.balls, v?.matchNo]);
+  const seriesBy = useMemo(() => innings.map((x, i) => inningsSeries(x, byInn[i + 1] || [])), [innings, byInn]);
+  const hasBalls = Object.keys(byInn).length > 0;
 
   if (!v) {
     return (
@@ -134,14 +239,13 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
     </>
   );
 
-  const tabs = TABS.filter((t) => t.id !== 'commentary' || mode === 'demo');
+  const tabs = TABS.filter((t) => (t.id !== 'commentary' || mode === 'demo') && (t.id !== 'overs' || innings.length));
   const maxOvers = v.limitBalls ? v.limitBalls / 6 : null;
-  const summary = (
+  const infoTab = (
     <div className="cols">
       <div className="cols__a">
         <section className="panel">
-          <header className="panel__head"><div><h2>State of play</h2><p>{v.status || v.line || ''}</p></div><StatusPill state={v.state} /></header>
-          {v.line && v.state === 'live' && <p className="lead">{v.line}</p>}
+          <header className="panel__head"><div><h2>Key numbers</h2><p>{v.status || v.line || ''}</p></div></header>
           {ins.length ? (
             <dl className="facts">
               {ins.map((x) => <div key={x.k}><dt>{x.k}</dt><dd>{x.v}</dd><small>{x.s}</small></div>)}
@@ -161,6 +265,12 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
             </div>
           </section>
         ) : null}
+        <section className="panel">
+          <header className="panel__head"><div><h2>Match</h2></div></header>
+          <dl className="facts">
+            {[['Competition', v.league || v.series], ['Match', v.matchNo ? `Match ${v.matchNo}` : v.name], ['Format', v.format], ['Venue', v.venue], ['Toss', toss ? `${toss.winner} chose to ${toss.choice}` : null], ['Date', v.startsAt ? fmtDate(v.startsAt) : null], ['Data', v.kind === 'demo' ? 'Simulated match, made-up teams' : 'CricketData.org']].filter((x) => x[1]).map(([k, x]) => <div key={k}><dt>{k}</dt><dd>{x}</dd></div>)}
+          </dl>
+        </section>
         {v.kind === 'real' && (
           <section className="panel">
             <header className="panel__head"><div><h2>Follow</h2><p>Get alerts for these teams</p></div></header>
@@ -177,6 +287,9 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
     </div>
   );
   const charts = innings.length ? (
+    <>
+    <Terminal v={v} innings={innings} seriesBy={seriesBy} cols={cols} innCols={innCols} hasBalls={hasBalls} />
+    <h2 className="mc__h">More charts</h2>
     <div className="vizgrid vizgrid--2">
       <Worm innings={innings} maxOvers={maxOvers} target={v.target} colors={innCols} />
       <Manhattan innings={innings} maxOvers={maxOvers} colors={innCols} />
@@ -186,17 +299,30 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
       <Dismissals innings={innings} />
       {mode === 'demo' && <Partnerships inn={innings[innings.length - 1]} />}
     </div>
+    </>
   ) : <div className="panel"><Empty icon={BarChart3} title={reason === 'quota' ? 'Charts paused until the daily data reset' : 'Charts appear with the scorecard'} /></div>;
 
+  const cur = innings[innings.length - 1];
+  const last10 = mode === 'demo' ? (m?.balls || []).filter((b) => b.cycle === v.matchNo).slice(-10) : [];
+  const feed = mode === 'demo' ? <Commentary balls={m.balls} summaries={m.summaries} teams={Object.fromEntries((m.match?.teams || []).map((t) => [t.code, t]))} height={560} /> : null;
+  const liveTab = v.state === 'live' ? (
+    <div className="mc__live">
+      <BroadcastBoard v={v} inn={cur} lastBalls={last10} />
+      {feed ? <section className="panel panel--flush"><header className="panel__head"><div><h2>Commentary</h2><p>Newest first</p></div></header>{feed}</section> : infoTab}
+    </div>
+  ) : infoTab;
+
   return (
-    <div className="page">
-      <PageHeader back title="Match centre" sub={[v.league || v.series, v.matchNo ? `Match ${v.matchNo}` : null, v.format, v.venue].filter(Boolean).join(' · ')} />
-      <ScoreCard v={v} fresh={fresh} variant="hero" detail={false}>{extra}</ScoreCard>
-      <Tabs tabs={tabs} value={tabs.some((t) => t.id === view) ? view : 'summary'} onChange={pickView} />
+    <div className="page page--mc">
+      <PageHeader back title="Match centre" />
+      <MatchHeader v={v} fresh={fresh} innings={innings} extra={extra} />
+      <Tabs tabs={tabs} value={tabs.some((t) => t.id === view) ? view : 'live'} onChange={pickView} />
       <div id="mc-panel" role="tabpanel" aria-labelledby={`tab-${view}`} className="mc">
         {view === 'card' ? tables
-          : view === 'commentary' && mode === 'demo' ? <Commentary balls={m.balls} summaries={m.summaries} teams={Object.fromEntries((m.match?.teams || []).map((t) => [t.code, t]))} />
-            : view === 'charts' ? charts : summary}
+          : view === 'overs' && innings.length ? <OversList innings={innings} seriesBy={seriesBy} cols={innCols} active={active} setInn={setInn} />
+            : view === 'commentary' && feed ? <section className="panel panel--flush">{feed}</section>
+              : view === 'charts' ? charts
+                : view === 'info' ? infoTab : liveTab}
       </div>
       {v.kind === 'real' && detail?.data && (
         <p className="note"><button type="button" onClick={detail.reload}><RotateCw size={12} aria-hidden="true" /> Refresh</button> {detail.data.fetchedAt ? `Scorecard updated ${ago(detail.data.fetchedAt)}.` : ''} Source: CricketData.org.</p>

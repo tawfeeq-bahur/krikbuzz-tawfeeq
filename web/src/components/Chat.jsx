@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { Avatar, Empty } from './ui.jsx';
 import { timeShort } from '../lib/format.js';
+import VirtualList from './VirtualList.jsx';
 
 const MAX = 280;
 
@@ -61,22 +62,33 @@ export default function Chat({ matchId, messages, onSent, viewers }) {
         <span><Users size={13} aria-hidden="true" />{viewers ? `${viewers.toLocaleString()} watching` : 'Fans in this match'}</span>
         <span><ShieldCheck size={13} aria-hidden="true" />Moderated</span>
       </div>
-      <ul className="chat__list" ref={listRef} aria-live="polite" aria-label="Messages"
-        onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60; if (stick.current) setUnseen(0); }}>
-        {messages.length === 0 && <li style={{ margin: 'auto' }}><Empty icon={MessagesSquare} title="No messages yet" small>Start the conversation for this match.</Empty></li>}
-        {messages.map((m) => {
-          const me = user && Number(user.id) === m.userId;
-          return (
-            <li key={m.id} className={`msg ${me ? 'is-me' : ''}`}>
-              {!me && <Avatar name={m.name} />}
-              <div className="msg__b">
-                <div className="msg__n">{me ? 'You' : m.name}<time dateTime={new Date(m.ts).toISOString()}>{timeShort(m.ts)}</time></div>
-                <p className="msg__t">{m.text}</p>
+      {messages.length === 0 ? (
+        <div className="chat__list"><div style={{ margin: 'auto' }}><Empty icon={MessagesSquare} title="No messages yet" small>Start the conversation for this match.</Empty></div></div>
+      ) : (
+        <VirtualList
+          className="chat__list"
+          boxRef={listRef}
+          items={messages}
+          getKey={(m) => m.id}
+          estimate={64}
+          stickToBottom
+          live="polite"
+          label="Messages"
+          onScrollState={({ atBottom }) => { stick.current = atBottom; if (atBottom) setUnseen(0); }}
+          renderItem={(m) => {
+            const me = user && Number(user.id) === m.userId;
+            return (
+              <div className={`msg ${me ? 'is-me' : ''}`}>
+                {!me && <Avatar name={m.name} />}
+                <div className="msg__b">
+                  <div className="msg__n">{me ? 'You' : m.name}<time dateTime={new Date(m.ts).toISOString()}>{timeShort(m.ts)}</time></div>
+                  <p className="msg__t">{m.text}</p>
+                </div>
               </div>
-            </li>
-          );
-        })}
-      </ul>
+            );
+          }}
+        />
+      )}
       {unseen > 0 && <button type="button" className="btn btn--secondary btn--sm newpill" style={{ margin: '-52px auto 12px', background: 'var(--c-surface)' }} onClick={toBottom}><ArrowDown size={14} aria-hidden="true" />{unseen} new</button>}
       {user ? (
         <form className="composer" onSubmit={send}>

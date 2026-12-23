@@ -1,11 +1,13 @@
 // Ball-by-ball commentary for the demo match, newest first, grouped by over.
-import { memo } from 'react';
+// Windowed: only the rows on screen are rendered, so a busy feed stays smooth.
+import { memo, useMemo } from 'react';
 import { Sparkles, Radio } from 'lucide-react';
 import { Slot, Empty } from './ui.jsx';
+import VirtualList from './VirtualList.jsx';
 
 const BallRow = memo(function BallRow({ b }) {
   return (
-    <li className="ball">
+    <div className={`ball ${b.isSix || b.isFour ? 'is-big' : ''} ${b.isWicket ? 'is-wk' : ''}`}>
       <Slot ball={b} />
       <div style={{ minWidth: 0 }}>
         <div className="ball__meta"><b className="num">{b.label}</b><span>{b.bowler} to {b.batter}</span></div>
@@ -14,13 +16,12 @@ const BallRow = memo(function BallRow({ b }) {
           {b.commentary && b.commentarySource === 'ai' && <span className="ai" title="Written by AI from this ball's data only"><Sparkles size={10} aria-hidden="true" />AI</span>}
         </p>
       </div>
-    </li>
+    </div>
   );
 });
 
-export default function Commentary({ balls, summaries, teams }) {
-  const list = balls.slice(-90).reverse();
-  if (!list.length) return <div className="group"><Empty icon={Radio} title="Waiting for the first ball">Commentary appears here ball by ball.</Empty></div>;
+function rowsOf(balls, summaries, teams) {
+  const list = balls.slice(-180).reverse();
   const rows = [];
   let over = null;
   for (const b of list) {
@@ -32,24 +33,35 @@ export default function Commentary({ balls, summaries, teams }) {
       const code = teams[b.battingTeam]?.code || b.battingTeam;
       if (last.endOfInnings) {
         const s = summaries.find((x) => x.cycle === b.cycle && x.innings === b.innings);
-        if (s) {
-          rows.push(
-            <li key={`s${key}`} className="summary">
-              <h3>Innings {s.innings} summary {s.source === 'ai' && <span className="ai"><Sparkles size={10} aria-hidden="true" />AI</span>}</h3>
-              <p>{s.headline}</p>
-              <ol>{s.highlights.map((h, i) => <li key={i}>{h}</li>)}</ol>
-            </li>,
-          );
-        }
+        if (s) rows.push({ k: `s${key}`, t: 'sum', s });
       }
-      rows.push(
-        <li key={`o${key}`} className="feed__over">
-          <b>Over {b.over + 1}{done ? '' : ', in progress'}</b>
-          <span className="num">{done ? `${last.overRuns} run${last.overRuns === 1 ? '' : 's'}, ` : ''}{code} {last.score.runs}/{last.score.wickets}</span>
-        </li>,
-      );
+      rows.push({ k: `o${key}`, t: 'over', title: `${done ? 'End of over' : 'Over'} ${b.over + 1}${done ? '' : ', in progress'} · ${last.bowler}`, meta: `${done ? `${last.overRuns} run${last.overRuns === 1 ? '' : 's'} · ` : ''}${code} ${last.score.runs}/${last.score.wickets}` });
     }
-    rows.push(<BallRow key={b.seq} b={b} />);
+    rows.push({ k: `b${b.seq}`, t: 'ball', b });
   }
-  return <ol className="group" aria-label="Deliveries, newest first">{rows}</ol>;
+  return rows;
+}
+
+export default function Commentary({ balls, summaries, teams, height = 620 }) {
+  const rows = useMemo(() => rowsOf(balls, summaries, teams), [balls, summaries, teams]);
+  return (
+    <VirtualList
+      className="feed"
+      height={height}
+      label="Deliveries, newest first"
+      items={rows}
+      getKey={(r) => r.k}
+      estimate={72}
+      emptyState={<div className="group"><Empty icon={Radio} title="Waiting for the first ball">Commentary appears here ball by ball.</Empty></div>}
+      renderItem={(r) => (r.t === 'ball' ? <BallRow b={r.b} />
+        : r.t === 'over' ? <div className="feed__over"><b>{r.title}</b><span className="num">{r.meta}</span></div>
+          : (
+            <div className="summary">
+              <h3>Innings {r.s.innings} summary {r.s.source === 'ai' && <span className="ai"><Sparkles size={10} aria-hidden="true" />AI</span>}</h3>
+              <p>{r.s.headline}</p>
+              <ol>{r.s.highlights.map((h, i) => <li key={i}>{h}</li>)}</ol>
+            </div>
+          ))}
+    />
+  );
 }

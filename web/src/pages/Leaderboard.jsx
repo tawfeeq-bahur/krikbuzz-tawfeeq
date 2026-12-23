@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { PageHeader, Section, Segmented, Avatar, Empty } from '../components/ui.jsx';
 import { Link } from '../router.jsx';
+import VirtualList from '../components/VirtualList.jsx';
 
 const RULES = {
   picks: [['10', 'Right winner, picked before the start'], ['5', 'Right winner, picked once the match is live'], ['0', 'Wrong pick, tie or no result']],
@@ -11,19 +12,21 @@ const RULES = {
 };
 const acc = (r, picks) => (picks ? (r.picks ? Math.round((r.won / r.picks) * 100) : 0) : (r.predictions ? Math.round((r.exact / r.predictions) * 100) : 0));
 
-function Podium({ rows, isMe }) {
+function Podium({ rows, isMe, picks }) {
   const order = [rows[1], rows[0], rows[2]];
   return (
     <div className="podium" role="list" aria-label="Top three">
       {order.map((r, i) => (r ? (
-        <div key={r.userId} role="listitem" className={`podium__spot podium__spot--${r.rank} ${isMe(r) ? 'is-me' : ''}`}>
-          {r.rank === 1 && <Crown className="podium__crown" size={26} aria-hidden="true" />}
+        <div key={r.userId} role="listitem" className={`podium__p ${isMe(r) ? 'is-me' : ''}`}>
+          {r.rank === 1 && <Crown className="podium__crown" size={24} aria-hidden="true" />}
           <Avatar name={r.name} size="lg" />
-          <b className="podium__name">{isMe(r) ? `${r.name} (you)` : r.name}</b>
-          <span className="podium__pts num">{r.points.toLocaleString()} pts</span>
-          <span className="podium__base num" aria-label={`Rank ${r.rank}`}>{r.rank}</span>
+          <b className="podium__n">{isMe(r) ? `${r.name} (you)` : r.name}</b>
+          <div className="podium__b" aria-label={`Rank ${r.rank}, ${r.points} points`}>
+            <b className="num">{r.points.toLocaleString()}</b>
+            <small>{`#${r.rank} · ${acc(r, picks)}% ${picks ? 'right' : 'exact'}`}</small>
+          </div>
         </div>
-      ) : <div key={`e${i}`} className="podium__spot podium__spot--empty" aria-hidden="true" />))}
+      ) : <div key={`e${i}`} className="podium__p" aria-hidden="true" />))}
     </div>
   );
 }
@@ -56,29 +59,34 @@ export default function Leaderboard({ overTick, mode, query, demoId = 'demo' }) 
         <div className="group"><Empty icon={Trophy} title={err || 'No scores yet'}>{picks ? 'Pick a winner on any real match. Points land with the result.' : scope === 'match' ? 'Points land when each over ends.' : 'Predict an over to get on the board.'}</Empty></div>
       ) : (
         <>
-          <section className="board-hero"><Podium rows={rows} isMe={isMe} /></section>
-          <div className="group tbl-wrap">
-            <table className="tbl tbl--board">
-              <thead><tr><th scope="col" className="w-r">#</th><th scope="col">Fan</th><th scope="col">Points</th><th scope="col">{picks ? 'Right picks' : 'Exact calls'}</th><th scope="col" className="hide-sm">{picks ? 'Picks' : 'Calls'}</th></tr></thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.userId} className={isMe(r) ? 'is-crease' : ''}>
-                    <td className="n"><span className={`rank ${r.rank <= 3 ? 'rank--top' : ''}`}>{r.rank}</span></td>
-                    <td><span className="tbl__who"><Avatar name={r.name} /><b>{isMe(r) ? `${r.name} (you)` : r.name}</b>{r.sample && <span className="tag-sample" title="A sample fan the simulator plays as">Sample</span>}</span></td>
-                    <td className="n">{r.points.toLocaleString()}</td>
-                    <td>{acc(r, picks)}%</td>
-                    <td className="hide-sm">{picks ? r.picks : r.predictions}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <section className="board-hero"><Podium rows={rows} isMe={isMe} picks={picks} /></section>
+          <VirtualList
+            className="lbv"
+            height={Math.min(rows.length * 72, 576)}
+            label={`Leaderboard, ${rows.length} fans`}
+            items={rows}
+            getKey={(r) => r.userId}
+            estimate={72}
+            renderItem={(r) => (
+              <div className={`lbr ${isMe(r) ? 'is-me' : ''}`}>
+                <span className="lbr__rk num">{r.rank}</span>
+                <Avatar name={r.name} />
+                <span className="lbr__n"><b>{isMe(r) ? `${r.name} (you)` : r.name}{r.sample && <span className="tag-sample" title="A sample fan the simulator plays as">Sample</span>}</b><small>{acc(r, picks)}% {picks ? 'right picks' : 'exact'} · {picks ? r.picks : r.predictions} {picks ? 'picks' : 'calls'}</small></span>
+                <b className="lbr__p num">{r.points.toLocaleString()}<small>pts</small></b>
+              </div>
+            )}
+          />
           {user && me && (
-            <div className="mebar">
-              <div><small>Your rank</small><b className="num">{me.rank ? `#${me.rank}` : '-'}</b></div>
-              <div><small>Your points</small><b className="num">{(me.points ?? 0).toLocaleString()}</b></div>
-              <Link to="/predict" className="btn btn--primary">{picks ? 'Pick a winner' : 'Predict the next over'}</Link>
-            </div>
+            <section className="stack-s" aria-label="Your season">
+              <header className="sec__h"><h2>{picks ? 'Your picks' : scope === 'match' ? 'Your match' : 'Your season'}</h2><Link to="/predict" className="tbtn">{picks ? 'Pick a winner' : 'Predict the next over'}</Link></header>
+              <div className="tiles num">
+                <div className="tile tile--gold tile--wide"><small>Points</small><b>{(me.points ?? 0).toLocaleString()}</b></div>
+                <div className="tile"><small>Rank</small><b>{me.rank ? `#${me.rank}` : '-'}<span>{rows.length ? `of ${rows.length}+` : ''}</span></b></div>
+                <div className="tile"><small>{picks ? 'Right picks' : 'Exact calls'}</small><b>{acc(me, picks)}<span>%</span></b></div>
+                <div className="tile tile--wide"><small>{picks ? 'Picks made' : 'Calls made'}</small><b>{(picks ? me.picks : me.predictions) ?? 0}</b></div>
+                <div className="tile tile--wide"><small>{picks ? 'Won' : 'Exact'}</small><b>{(picks ? me.won : me.exact) ?? 0}</b></div>
+              </div>
+            </section>
           )}
         </>
       )}
