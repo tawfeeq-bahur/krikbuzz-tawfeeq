@@ -26,6 +26,7 @@ export async function startServer({ fresh = true, ...overrides } = {}) {
     ballIntervalMs: 100,
     simSeed: 'tests',
     demoMatches: 1,
+    featuredMatches: false,
     sampleFans: 0,
     ...overrides,
   });

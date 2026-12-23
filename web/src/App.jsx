@@ -29,6 +29,7 @@ import Settings from './pages/Settings.jsx';
 import Admin from './pages/Admin.jsx';
 import NotFound from './pages/NotFound.jsx';
 import { Standings, Players, Teams, TeamPage, Records, Results } from './pages/Season.jsx';
+import Hero from './components/Hero.jsx';
 
 const NAV = {
   home: { to: '/', label: 'Home', icon: HomeIcon, live: true },
@@ -120,10 +121,10 @@ export default function App() {
   }, [real.data, routeId, focusRow?.id, detail.data]);
   const v = mode === 'demo' ? demo : liveV;
   const openMatch = useCallback((id, to) => { setFocusId(id); try { sessionStorage.setItem('kb.picked', '1'); } catch { /* private mode */ } navigate(to || '/'); }, [setFocusId]);
-  // Every visit starts on the match list: the fan picks a match, then Home is that match's centre.
+  // Real matches start on the match list. The simulator starts on Home, under the featured carousel.
   const picked = () => { try { return sessionStorage.getItem('kb.picked') === '1'; } catch { return true; } };
   useEffect(() => {
-    if (mode && (mode === 'demo' || user) && route.path === '/' && !linked && !picked()) navigate('/matches', { replace: true });
+    if (mode === 'live' && user && route.path === '/' && !linked && !picked()) navigate('/matches', { replace: true });
   }, [mode, user, route.path]); // eslint-disable-line react-hooks/exhaustive-deps
   const fresh = mode === 'demo'
     ? { kind: 'socket', conn: m.conn }
@@ -318,6 +319,15 @@ export default function App() {
         <main id="main" className="main">
           {mode === 'demo' && m.conn === 'offline' && <div className="banner" role="alert"><CloudOff size={16} aria-hidden="true" />You're offline. Scores will catch up when you reconnect.</div>}
           {mode === 'live' && real.error && !real.data && <div className="banner banner--err" role="alert">Matches couldn't load: {real.error}<button type="button" className="tbtn" onClick={() => real.refresh()}>Try again</button></div>}
+          {mode === 'demo' && p.length === 0 && (
+            <Hero rows={demoViews} onWatch={(id) => {
+              openDemo(id, '/');
+              setTimeout(() => {
+                const el = document.querySelector('#main .hero + .page');
+                if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 72, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+              }, 350);
+            }} />
+          )}
           {page}
           <footer className="foot">
             <span>{mode === 'demo' ? 'Simulator with fictional teams.' : 'Scores from CricketData.org. Flags from flagcdn.com.'} Ask Krik answers only from match data.</span>

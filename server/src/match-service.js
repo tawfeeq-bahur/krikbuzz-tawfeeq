@@ -10,7 +10,7 @@
 import { applyDelivery, newMatchState, replay, nextPredictableOver, scorecard, bucketFor, scorePrediction, currentInnings } from './engine/cricket.js';
 import { resultRecord, buildStats } from './stats.js';
 import { randomOutcome, makeRng } from './engine/outcomes.js';
-import { TEAMS, demoMatches } from './engine/teams.js';
+import { TEAMS, demoMatches, featuredMatches, isFeatured } from './engine/teams.js';
 import { buildFacts } from './ai/ask.js';
 import { templateCommentary } from './ai/commentary.js';
 import { hashPassword } from './auth.js';
@@ -102,7 +102,7 @@ export function createMatchService({ store, pubsub, cfg, ai, push, log = console
 
   async function init() {
     await ensureSampleFans();
-    const fixtures = demoMatches(cfg.demoMatches);
+    const fixtures = [...demoMatches(cfg.demoMatches), ...(cfg.featuredMatches ? featuredMatches() : [])];
     for (const f of fixtures) await store.upsertMatch({ ...f, config: { oversPerInnings: f.oversPerInnings || cfg.oversPerInnings, venue: f.venue } });
     const rows = new Map((await store.listMatches()).map((r) => [r.id, r]));
     // Fixture order, so the list always reads demo, d02, d03...
@@ -267,8 +267,9 @@ export function createMatchService({ store, pubsub, cfg, ai, push, log = console
   let statsCache = null;
   async function stats() {
     if (statsCache && Date.now() - statsCache.at < 15000) return statsCache.data;
-    const fixtures = [...matches.values()].map((m) => m.meta);
-    const data = buildStats({ fixtures, teams: TEAMS, results: await store.results(3000) });
+    // Season tables cover the league fixtures; the carousel's featured matches stand alone.
+    const fixtures = [...matches.values()].map((m) => m.meta).filter((f) => !isFeatured(f.id));
+    const data = buildStats({ fixtures, teams: TEAMS, results: (await store.results(3000)).filter((r) => !isFeatured(r.matchId)) });
     statsCache = { at: Date.now(), data };
     return data;
   }

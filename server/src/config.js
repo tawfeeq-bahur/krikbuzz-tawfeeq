@@ -26,6 +26,8 @@ export function loadConfig(overrides = {}) {
     oversPerInnings: num(env.OVERS_PER_INNINGS, 5),
     // How many simulated matches run side by side (1-24).
     demoMatches: num(env.DEMO_MATCHES, 24),
+    // Five featured matches with real team names for the Home carousel (fictional players).
+    featuredMatches: bool(env.FEATURED_MATCHES, true),
     simSeed: env.SIM_SEED || '',
     // Sample fans the simulator plays as: they predict overs on watched demo matches so the
     // leaderboard, top fans and crowd split are never empty. 0 turns them off.
