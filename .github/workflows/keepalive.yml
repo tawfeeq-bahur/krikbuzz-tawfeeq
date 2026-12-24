@@ -1,0 +1,27 @@
+# Backup keep-awake for Render's free plan, which sleeps after 15 minutes without traffic.
+# The server already pings itself every 10 minutes (server/src/index.js); this outside ping
+# also wakes it if it ever does fall asleep (after a restart, say). GitHub may run a
+# scheduled job a few minutes late, which is why the self-ping stays as the main one.
+name: keepalive
+
+on:
+  schedule:
+    - cron: '*/14 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping the live server
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 https://krikbuzz-m311.onrender.com/api/health) || true
+            echo "attempt $i: HTTP $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 20
+          done
+          exit 1
