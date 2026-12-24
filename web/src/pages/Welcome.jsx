@@ -7,11 +7,9 @@ export default function Welcome({ onPick, current, live, expired }) {
   return (
     <main className="welcome">
       <div className="welcome__brand">
-        <Logo size={40} />
-        <div>
-          <h1>Krikbuzz Live</h1>
-          <p>Choose what you want to follow.</p>
-        </div>
+        <Logo variant="full" size={132} />
+        <h1 className="sr-only">Krikbuzz Live</h1>
+        <p>Choose what you want to follow.</p>
       </div>
 
       <div className="group">

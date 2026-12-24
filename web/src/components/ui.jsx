@@ -6,14 +6,16 @@ import { initials } from '../lib/format.js';
 import { teamArt } from '../lib/flags.js';
 import { Crest, isDemoTeam } from './crest.jsx';
 
-export function Logo({ size = 28 }) {
-  // A cricket ball: the accent, with its stitched seam.
-  return (
-    <svg width={size} height={size} viewBox="0 0 30 30" aria-hidden="true">
-      <circle cx="15" cy="15" r="13" fill="#E0531F" />
-      <path d="M9 4.8c3 3 3 17.4 0 20.4M21 4.8c-3 3-3 17.4 0 20.4" fill="none" stroke="rgba(255,255,255,.8)" strokeWidth="1.6" strokeDasharray="2.2 2" />
-    </svg>
-  );
+const LOGOS = {
+  wide: ['/brand/logo-h.webp', 535 / 160], // batsman beside KRIKBUZZ: sidebar and top bar
+  full: ['/brand/logo.webp', 1422 / 851], // the whole badge with the gold swoosh: welcome page
+  mark: ['/brand/mark.webp', 469 / 694], // the batsman alone: small spots
+};
+
+/** size is the rendered height in CSS pixels; the files are drawn at 2x or more for sharp screens. */
+export function Logo({ size = 28, variant = 'mark' }) {
+  const [src, ratio] = LOGOS[variant] || LOGOS.mark;
+  return <img className="logo-img" src={src} alt="" width={Math.round(size * ratio)} height={size} decoding="async" />;
 }
 
 export function PageHeader({ title, sub, back = false, end }) {

@@ -254,7 +254,7 @@ export default function App() {
       <div className="sr-only" aria-live="polite" role="status">{announce}</div>
 
       <aside className="side" aria-label="Main">
-        <Link className="brand" to="/" aria-label="Krikbuzz home"><Logo size={26} /><span className="brand__word">krikbuzz</span></Link>
+        <Link className="brand" to="/" aria-label="Krikbuzz home"><Logo variant="wide" size={56} /></Link>
         <nav className="nav" aria-label="Sections">
           {SIDE.map(([h, items]) => (
             <div key={h} className="nav__g">
@@ -282,7 +282,7 @@ export default function App() {
 
       <div className="frame">
         <header className="top">
-          <Link className="brand brand--top" to="/" aria-label="Krikbuzz home"><Logo size={24} /><span className="brand__word">krikbuzz</span></Link>
+          <Link className="brand brand--top" to="/" aria-label="Krikbuzz home"><Logo variant="wide" size={36} /></Link>
           <p className="top__title">{title}</p>
           <form className="top__search" role="search" onSubmit={search}>
             <Search size={16} aria-hidden="true" />

@@ -3,8 +3,8 @@
 //  - hashed assets + fonts: cache-first
 //  - match snapshot / scorecard API: network-first with cached fallback -> last scorecard offline
 //  - push: wicket notifications
-const VERSION = 'kb-v2';
-const SHELL = ['/', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png'];
+const VERSION = 'kb-v4';
+const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/favicon-32.png', '/brand/logo-h.webp'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
