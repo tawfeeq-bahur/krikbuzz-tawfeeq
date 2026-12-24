@@ -8,6 +8,7 @@ import express from 'express';
 import { openDb } from './db.js';
 import { randomSecret } from './config.js';
 import { createStore } from './store.js';
+import { splitStore } from './split-store.js';
 import { createPubSub } from './pubsub.js';
 import { createHub } from './hub.js';
 import { createAuth, hashPassword, verifyPassword, publicUser } from './auth.js';
@@ -20,6 +21,10 @@ import { createAsker } from './ai/ask.js';
 import { createSummariser } from './ai/summary.js';
 import { createPush } from './push.js';
 import { BUCKETS } from './engine/cricket.js';
+import { createGoogle } from './google.js';
+import { createMailer } from './mail.js';
+import { createIpOf } from './ip.js';
+import { createPage } from './page.js';
 import { createRealFeed, winnerOf } from './real/feed.js';
 import { createRealAsker } from './real/ask.js';
 
@@ -31,7 +36,8 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 
 export async function createApp(cfg, log = console) {
   const db = await openDb(cfg);
-  const store = createStore(db);
+  const simDb = cfg.simInMemory ? await openDb({ sqlitePath: ':memory:' }) : null;
+  const store = simDb ? splitStore(createStore(db), createStore(simDb)) : createStore(db);
   if (!cfg.jwtSecret) cfg.jwtSecret = await store.kvGetOrCreate('jwt_secret', randomSecret);
   const pubsub = await createPubSub(cfg, log);
   const limiter = createRateLimiter(pubsub.redis);
@@ -52,16 +58,32 @@ export async function createApp(cfg, log = console) {
   try { push = await createPush({ store, cfg, log }); } catch (e) { log.warn('[push] disabled:', e.message); }
   const real = createRealFeed({ store, cfg, log, fetchImpl: cfg.cricketFetch || fetch });
   const realAsk = createRealAsker({ llm, log });
-  const auth = createAuth({ store, cfg });
+  const auth = createAuth({ store, cfg, log });
+  const google = createGoogle({ clientId: cfg.googleClientId, fetchImpl: cfg.googleFetch || fetch });
+  const mailer = createMailer({ ...cfg.mail, fetchImpl: cfg.mailFetch || fetch });
+  const ipOf = createIpOf(cfg);
   await auth.ensureAdmin();
   const matches = createMatchService({ store, pubsub, cfg, ai, push, log });
   await matches.init();
 
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', true);
   app.use(express.json({ limit: '16kb' }));
+  const CSP = [
+    "default-src 'self'", "base-uri 'self'", "object-src 'none'", "frame-ancestors 'none'", "form-action 'self'",
+    "script-src 'self' https://accounts.google.com/gsi/client",
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+    "img-src 'self' https: data: blob:", "font-src 'self' data:", "worker-src 'self' blob:", "manifest-src 'self'",
+    "connect-src 'self' ws: wss: https://accounts.google.com/gsi/", 'frame-src https://accounts.google.com/gsi/',
+  ].join('; ');
   app.use((req, res, next) => {
+    res.setHeader('Content-Security-Policy', CSP);
+    res.setHeader('X-Frame-Options', 'DENY');
+    // Google's sign-in window has to be able to answer the page that opened it.
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), payment=(), microphone=(self)');
+    if (cfg.production) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    req.clientIp = ipOf(req);
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -93,30 +115,42 @@ export async function createApp(cfg, log = console) {
   // ---------- health
   api.get('/health', (_req, res) => res.json({ status: 'ok' }));
   api.get('/health/details', (_req, res) => res.json({
-    status: 'ok', instance: cfg.instanceId, pubsub: pubsub.kind, db: db.dialect, leader: matches.isLeader(), llm: llm.stats(), hub: hub.stats(), uptimeSec: Math.round(process.uptime()),
+    status: 'ok', instance: cfg.instanceId, pubsub: pubsub.kind, db: db.dialect, simulator: simDb ? 'memory' : 'db', leader: matches.isLeader(), uptimeSec: Math.round(process.uptime()),
+    features: { ai: llm.stats().enabled, realMatches: !!cfg.cricket.apiKey, google: google.enabled, resetEmails: mailer.enabled, push: !!push },
   }));
 
+  // What this server has switched on. The Google client id is public by design.
+  api.get('/config', (_req, res) => res.json({ googleClientId: google.enabled ? cfg.googleClientId : null, passwordReset: mailer.enabled, contactEmail: cfg.contactEmail || null }));
+
   // ---------- auth
-  api.post('/auth/signup', wrap(async (req, res) => {
-    const ip = req.ip;
+  const isGuest = (u) => !!u?.email?.endsWith('@guest.krikbuzz.invalid');
+  const session = (user) => ({ token: auth.sign(user), user: publicUser(user) });
+  const goodPassword = (p) => { if (p.length < 8 || p.length > 128) throw httpError(400, 'weak_password', 'Password must be at least 8 characters'); };
+  const sha = (x) => crypto.createHash('sha256').update(x).digest('hex');
+  // Checked for unknown addresses too, so the answer takes as long either way.
+  const decoy = await hashPassword(crypto.randomBytes(16).toString('hex'));
+
+  api.post('/auth/signup', auth.optional, wrap(async (req, res) => {
+    const ip = req.clientIp;
     if (!(await limiter.hit(`signup:${ip}`, 20, 60 * 60_000)).allowed) throw httpError(429, 'rate_limited', 'Too many sign-ups from this network, try later');
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
     const name = String(req.body?.name || '').trim().replace(/\s+/g, ' ');
     if (!EMAIL_RE.test(email) || email.length > 120) throw httpError(400, 'invalid_email', 'Enter a valid email address');
-    if (password.length < 8 || password.length > 128) throw httpError(400, 'weak_password', 'Password must be at least 8 characters');
+    goodPassword(password);
     if (name.length < 2 || name.length > 40) throw httpError(400, 'invalid_name', 'Name must be 2-40 characters');
     if (await store.userByEmail(email)) throw httpError(409, 'email_taken', 'An account with this email already exists');
     // Role is never taken from the request body: everyone signs up as a fan.
-    const user = await store.createUser({ email, name, passwordHash: await hashPassword(password), role: 'fan' })
+    const passwordHash = await hashPassword(password);
+    const user = await (isGuest(req.user) ? store.upgradeGuest(req.user.id, { email, name, passwordHash }) : store.createUser({ email, name, passwordHash, role: 'fan' }))
       .catch((e) => { if (/unique|duplicate/i.test(e.message)) throw httpError(409, 'email_taken', 'An account with this email already exists'); throw e; });
-    res.status(201).json({ token: auth.sign(user), user: publicUser(user) });
+    res.status(201).json(session(user));
   }));
 
   // Simulator guests: a name is all it takes. The account has an unguessable password and a
   // reserved .invalid address, so it can only be used from the browser that made it.
   api.post('/auth/guest', wrap(async (req, res) => {
-    if (!(await limiter.hit(`guest:${req.ip}`, 60, 60 * 60_000)).allowed) throw httpError(429, 'rate_limited', 'Too many new players from this network, try later');
+    if (!(await limiter.hit(`guest:${req.clientIp}`, 60, 60 * 60_000)).allowed) throw httpError(429, 'rate_limited', 'Too many new players from this network, try later');
     const name = String(req.body?.name || '').trim().replace(/\s+/g, ' ');
     if (name.length < 2 || name.length > 40) throw httpError(400, 'invalid_name', 'Name must be 2-40 characters');
     const email = `guest-${crypto.randomUUID()}@guest.krikbuzz.invalid`;
@@ -127,13 +161,98 @@ export async function createApp(cfg, log = console) {
   api.post('/auth/login', wrap(async (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
-    if (!(await limiter.hit(`login:${req.ip}:${email}`, 10, 60_000)).allowed) throw httpError(429, 'rate_limited', 'Too many attempts, wait a minute');
+    // Per address and email, per address, and per email from anywhere.
+    const tries = await Promise.all([limiter.hit(`login:${req.clientIp}:${email}`, 10, 60_000), limiter.hit(`login-ip:${req.clientIp}`, 60, 60_000), limiter.hit(`login-to:${email.slice(0, 120)}`, 50, 60 * 60_000)]);
+    if (tries.some((t) => !t.allowed)) throw httpError(429, 'rate_limited', 'Too many attempts, wait a minute');
     const user = email && (await store.userByEmail(email));
-    if (!user || !(await verifyPassword(password, user.password_hash))) throw httpError(401, 'invalid_credentials', 'Wrong email or password');
-    res.json({ token: auth.sign(user), user: publicUser(user) });
+    const right = password.length <= 128 && await verifyPassword(password, user?.password_hash || decoy);
+    if (!user || !right) throw httpError(401, 'invalid_credentials', 'Wrong email or password');
+    res.json(session(user));
   }));
 
+  api.post('/auth/google', auth.optional, wrap(async (req, res) => {
+    if (!google.enabled) throw httpError(404, 'google_disabled', 'Google sign-in is not set up on this server');
+    if (!(await limiter.hit(`google:${req.clientIp}`, 30, 60_000)).allowed) throw httpError(429, 'rate_limited', 'Too many attempts, wait a minute');
+    const g = await google.verify(req.body?.credential);
+    let user = await store.userByGoogle(g.sub);
+    if (!user) {
+      const same = await store.userByEmail(g.email);
+      if (same) {
+        if (!g.authoritative) throw httpError(409, 'email_taken', 'An account with this email already exists. Sign in with your password.');
+        // Whoever made that account never proved the address was theirs. Google just did for
+        // this person, so the old password and its sessions end here.
+        if (same.role !== 'admin') { await store.setPassword(same.id, ''); await store.endSessions(same.id); }
+        await store.setGoogle(same.id, g.sub);
+        user = await store.userById(same.id);
+      } else {
+        const name = g.name.length >= 2 ? g.name : 'Cricket fan';
+        if (isGuest(req.user)) user = await store.upgradeGuest(req.user.id, { email: g.email, name: req.user.name, passwordHash: '', googleSub: g.sub });
+        else { user = await store.createUser({ email: g.email, name, passwordHash: '', role: 'fan' }); await store.setGoogle(user.id, g.sub); user = await store.userById(user.id); }
+      }
+    }
+    res.json(session(user));
+  }));
+
+  // Same answer whether or not the address has an account.
+  api.post('/auth/forgot', wrap(async (req, res) => {
+    if (!mailer.enabled || !cfg.publicUrl) throw httpError(404, 'reset_disabled', 'Password reset emails are not set up on this server');
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!EMAIL_RE.test(email) || email.length > 120) throw httpError(400, 'invalid_email', 'Enter a valid email address');
+    const ok = await Promise.all([limiter.hit(`forgot:${req.clientIp}`, 10, 60 * 60_000), limiter.hit(`forgot-to:${email}`, 3, 60 * 60_000)]);
+    if (ok.some((t) => !t.allowed)) throw httpError(429, 'rate_limited', 'Too many reset emails. Try again in an hour.');
+    res.json({ ok: true });
+    (async () => {
+      const user = await store.userByEmail(email);
+      if (!user || isGuest(user) || email.endsWith('.invalid')) return;
+      const token = crypto.randomBytes(32).toString('base64url');
+      await store.saveReset(sha(token), user.id, Date.now() + 30 * 60_000);
+      // After the #, so the token never reaches a server log or another site.
+      await mailer.send({ to: email, subject: 'Reset your Krikbuzz password', text: `Hi ${user.name},\n\nOpen this link to choose a new password. It works once, for 30 minutes:\n${cfg.publicUrl}/reset#${token}\n\nIf you didn't ask for this, ignore this email. Your password stays the same.` });
+    })().catch((e) => log.error('[mail] reset email failed:', e.message));
+  }));
+
+  api.post('/auth/reset', wrap(async (req, res) => {
+    if (!(await limiter.hit(`reset:${req.clientIp}`, 20, 60 * 60_000)).allowed) throw httpError(429, 'rate_limited', 'Too many attempts. Try again in an hour.');
+    const password = String(req.body?.password || '');
+    goodPassword(password);
+    const id = await store.takeReset(sha(String(req.body?.token || '')));
+    if (!id) throw httpError(400, 'bad_token', 'This link has expired or was already used. Ask for a new one.');
+    await store.setPassword(id, await hashPassword(password));
+    await store.endSessions(id);
+    res.json(session(await store.userById(id)));
+  }));
+
+  api.post('/auth/password', auth.required, wrap(async (req, res) => {
+    if (isGuest(req.user)) throw httpError(400, 'guest', 'Create an account first');
+    if (!(await limiter.hit(`password:${req.user.id}`, 10, 60 * 60_000)).allowed) throw httpError(429, 'rate_limited', 'Too many attempts. Try again in an hour.');
+    const next = String(req.body?.password || '');
+    goodPassword(next);
+    if (!(await verifyPassword(String(req.body?.current || '').slice(0, 128), req.user.password_hash))) throw httpError(403, 'wrong_password', 'Your current password is not right');
+    await store.setPassword(req.user.id, await hashPassword(next));
+    await store.endSessions(req.user.id);
+    res.json(session(await store.userById(req.user.id)));
+  }));
+
+  api.post('/auth/logout-all', auth.required, wrap(async (req, res) => { await store.endSessions(req.user.id); res.json({ ok: true }); }));
+
   api.get('/auth/me', auth.required, (req, res) => res.json({ user: publicUser(req.user) }));
+
+  // Followed teams and alert choices, kept with the account so every device has them.
+  const names = (v, max) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().slice(0, 80)))].slice(-max) : []);
+  const flags = (v, keys) => Object.fromEntries(keys.filter((k) => typeof v?.[k] === 'boolean').map((k) => [k, v[k]]));
+  api.get('/me/prefs', auth.required, (req, res) => res.json({ prefs: req.user.prefs ? JSON.parse(req.user.prefs) : null }));
+  api.put('/me/prefs', auth.required, wrap(async (req, res) => {
+    if (!(await limiter.hit(`prefs:${req.user.id}`, 60, 60_000)).allowed) throw httpError(429, 'rate_limited', 'Too many changes. Try again in a minute.');
+    const p = req.body || {};
+    const prefs = {
+      follow: names(p.follow, 30), watch: names(p.watch, 40),
+      notify: flags(p.notify, ['wickets', 'boundaries', 'overs', 'innings', 'predictions']),
+      push: flags(p.push, ['start', 'wicket', 'result']),
+      ...flags(p, ['reduceMotion']),
+    };
+    await store.setPrefs(req.user.id, prefs);
+    res.json({ prefs });
+  }));
 
   // ---------- matches & balls
   api.get('/matches', (_req, res) => res.json({ matches: matches.list() }));
@@ -141,6 +260,14 @@ export async function createApp(cfg, log = console) {
   api.get('/sim/stats', wrap(async (_req, res) => { res.set('Cache-Control', 'public, max-age=10'); res.json(await matches.stats()); }));
   api.get('/matches/:id', wrap(async (req, res) => { matchOr404(req); res.json(await matches.snapshot(req.params.id)); }));
   api.get('/matches/:id/scorecard', wrap(async (req, res) => { matchOr404(req); const s = await matches.snapshot(req.params.id); res.json({ scorecard: s.scorecard, lastSeq: s.lastSeq }); }));
+  api.get('/matches/:id/highlights', wrap(async (req, res) => { matchOr404(req); res.json(await matches.highlights(req.params.id)); }));
+  api.get('/results/:id/:cycle', wrap(async (req, res) => {
+    const cycle = Number(req.params.cycle);
+    const r = Number.isInteger(cycle) && cycle > 0 ? await matches.finished(req.params.id, cycle) : null;
+    if (!r) throw httpError(404, 'not_found', 'That match is no longer kept');
+    res.set('Cache-Control', 'public, max-age=300');
+    res.json(r);
+  }));
   api.get('/matches/:id/balls', wrap(async (req, res) => {
     matchOr404(req);
     const since = Math.max(0, Math.floor(Number(req.query.since ?? 0)) || 0);
@@ -150,10 +277,14 @@ export async function createApp(cfg, log = console) {
   }));
 
   // ---------- predictions
+  const AHEAD = 2; // `ahead: true` also takes the two overs after the next one
   api.get('/matches/:id/predictions/open', wrap(async (req, res) => {
     matchOr404(req);
     const next = matches.nextOver(req.params.id);
-    res.json({ ...next, buckets: BUCKETS, counts: await store.bucketCounts(req.params.id, next.cycle, next.innings, next.over) });
+    const count = (over) => store.bucketCounts(req.params.id, next.cycle, next.innings, over);
+    const ahead = [];
+    for (let over = next.over + 1; over <= next.over + AHEAD && over < matches.get(req.params.id).meta.oversPerInnings; over++) ahead.push({ ...next, over, counts: await count(over) });
+    res.json({ ...next, buckets: BUCKETS, counts: await count(next.over), ahead });
   }));
 
   api.post('/matches/:id/predictions', auth.required, wrap(async (req, res) => {
@@ -166,7 +297,8 @@ export async function createApp(cfg, log = console) {
     if (!Number.isInteger(innings) || !Number.isInteger(over) || innings < 1 || innings > 2 || over < 0) throw httpError(400, 'invalid_over', 'innings (1-2) and over (0-based) must be integers');
     const next = matches.nextOver(matchId);
     const asKey = (i, o) => i * 1000 + o;
-    if (innings !== next.innings || over !== next.over) {
+    const early = req.body?.ahead === true && innings === next.innings && over > next.over && over <= next.over + AHEAD && over < matches.get(matchId).meta.oversPerInnings;
+    if (!early && (innings !== next.innings || over !== next.over)) {
       if (next.cycle === matches.get(matchId).state.cycle && asKey(innings, over) < asKey(next.innings, next.over)) {
         throw httpError(423, 'locked', 'That over has already started - predictions are locked', { open: next });
       }
@@ -256,13 +388,59 @@ export async function createApp(cfg, log = console) {
     res.status(201).json({ message });
   }));
 
+  // ---------- friends leagues
+  const CODE = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O or 1/I/L to misread
+  const LEAGUE_MAX = 50;
+  const leagueView = (l) => ({ code: l.code, name: l.name, owner: l.owner_name, ownerId: Number(l.owner_id), members: Number(l.members), createdAt: Number(l.created_at) });
+  const leagueOr404 = async (req) => {
+    // Codes are the only key to a league: guessing them is slowed down.
+    if (!(await limiter.hit(`league:${req.clientIp}`, 60, 60_000)).allowed) throw httpError(429, 'rate_limited', 'Too many tries, wait a minute');
+    const l = await store.league(String(req.params.code || '').toUpperCase());
+    if (!l) throw httpError(404, 'not_found', 'No league has that code');
+    return l;
+  };
+  api.get('/leagues', auth.required, wrap(async (req, res) => res.json({ leagues: (await store.userLeagues(req.user.id)).map(leagueView) })));
+  api.post('/leagues', auth.required, wrap(async (req, res) => {
+    const name = String(req.body?.name || '').trim().replace(/\s+/g, ' ');
+    if (name.length < 2 || name.length > 40) throw httpError(400, 'invalid_name', 'League name must be 2-40 characters');
+    if (!(await limiter.hit(`league-new:${req.user.id}`, 10, 60 * 60_000)).allowed) throw httpError(429, 'rate_limited', 'Too many new leagues, try later');
+    if ((await store.userLeagues(req.user.id)).length >= 20) throw httpError(400, 'too_many', 'You can be in 20 leagues at most');
+    if (!(await ai.moderate(name)).allowed) throw httpError(422, 'blocked', 'Choose a friendlier name');
+    let code;
+    do { code = Array.from({ length: 6 }, () => CODE[crypto.randomInt(CODE.length)]).join(''); } while (!(await store.createLeague({ code, name, ownerId: Number(req.user.id) })));
+    await store.joinLeague(code, req.user.id);
+    res.status(201).json({ league: leagueView(await store.league(code)) });
+  }));
+  // Someone with the code sees the name and size. Only members see the table.
+  api.get('/leagues/:code', auth.optional, wrap(async (req, res) => {
+    const l = await leagueOr404(req);
+    const member = !!req.user && await store.inLeague(l.code, req.user.id);
+    const rows = member ? await store.leagueTable(l.code, Number(l.created_at)) : [];
+    res.json({ league: leagueView(l), member, table: rows.map((r, i) => ({ rank: i + 1, userId: Number(r.user_id), name: r.name, points: Number(r.points), calls: Number(r.calls), hits: Number(r.hits) })) });
+  }));
+  api.post('/leagues/:code/join', auth.required, wrap(async (req, res) => {
+    const l = await leagueOr404(req);
+    if (!(await store.inLeague(l.code, req.user.id))) {
+      if (Number(l.members) >= LEAGUE_MAX) throw httpError(409, 'full', `This league is full (${LEAGUE_MAX} fans)`);
+      if ((await store.userLeagues(req.user.id)).length >= 20) throw httpError(400, 'too_many', 'You can be in 20 leagues at most');
+      await store.joinLeague(l.code, req.user.id);
+    }
+    res.json({ league: leagueView(await store.league(l.code)) });
+  }));
+  // The owner leaving closes the league for everyone.
+  api.post('/leagues/:code/leave', auth.required, wrap(async (req, res) => {
+    const l = await leagueOr404(req);
+    if (Number(l.owner_id) === Number(req.user.id)) await store.deleteLeague(l.code); else await store.leaveLeague(l.code, req.user.id);
+    res.json({ ok: true });
+  }));
+
   // ---------- ask the match
   api.post('/matches/:id/ask', auth.optional, wrap(async (req, res) => {
     matchOr404(req);
     const question = String(req.body?.question ?? '').trim();
     if (question.length < 2) throw httpError(400, 'empty', 'Ask a question about the match');
     if (question.length > 300) throw httpError(400, 'too_long', 'Keep the question under 300 characters');
-    const who = req.user ? `u${req.user.id}` : `ip${req.ip}`;
+    const who = req.user ? `u${req.user.id}` : `ip${req.clientIp}`;
     const rl = await limiter.hit(`ask:${who}`, cfg.ask.limit, cfg.ask.windowMs);
     if (!rl.allowed) throw httpError(429, 'rate_limited', 'Too many questions, try again in a moment');
     const facts = await matches.factsFor(req.params.id);
@@ -282,8 +460,20 @@ export async function createApp(cfg, log = console) {
     res.setHeader('Cache-Control', 'public, max-age=30');
     const list = await real.current();
     settlePicks(list).catch((e) => log.warn('[picks] settle failed:', e.message));
+    tellFollowers(list);
     res.json(list);
   }));
+  // Real matches: tell followers when one starts or ends. Runs whenever fresh scores come in.
+  const lastState = new Map();
+  function tellFollowers(list) {
+    for (const m of list?.matches || []) {
+      const was = lastState.get(m.id);
+      lastState.set(m.id, m.state);
+      if (!push || !was || was === m.state || m.state === 'upcoming') continue;
+      const kind = m.state === 'live' ? 'start' : 'result';
+      push.notify(`real-${m.id}`, { title: m.name, body: kind === 'start' ? 'The match has started' : m.status, tag: `${kind}-${m.id}`, url: `/matches/${encodeURIComponent(m.id)}` }, { kind, teams: m.teams.map((t) => t.name) }).catch(() => {});
+    }
+  }
   // Winner picks: 10 points before the start, 5 while live, settled from the result line.
   let lastSettle = 0;
   async function settlePicks(list) {
@@ -340,7 +530,7 @@ export async function createApp(cfg, log = console) {
     const question = String(req.body?.question ?? '').trim();
     if (question.length < 2) throw httpError(400, 'empty', 'Ask a question about the match');
     if (question.length > 300) throw httpError(400, 'too_long', 'Keep the question under 300 characters');
-    const who = req.user ? `u${req.user.id}` : `ip${req.ip}`;
+    const who = req.user ? `u${req.user.id}` : `ip${req.clientIp}`;
     const rl = await limiter.hit(`ask:${who}`, cfg.ask.limit, cfg.ask.windowMs);
     if (!rl.allowed) throw httpError(429, 'rate_limited', 'Too many questions, try again in a moment');
     res.json(await realAsk(question, m, await real.peekScorecard(m.id)));
@@ -351,7 +541,13 @@ export async function createApp(cfg, log = console) {
   api.post('/matches/:id/push', auth.optional, wrap(async (req, res) => {
     matchOr404(req);
     if (!push) throw httpError(503, 'push_disabled', 'Push is not configured');
-    try { await push.subscribe(req.params.id, req.user?.id, req.body?.subscription); } catch { throw httpError(400, 'invalid_subscription', 'Invalid push subscription'); }
+    if (!(await limiter.hit(`push:${req.clientIp}`, 60, 60 * 60_000)).allowed) throw httpError(429, 'rate_limited', 'Too many changes, try later');
+    const list = (x, max, len) => (Array.isArray(x) ? x : []).filter((t) => typeof t === 'string' && t.length <= len).slice(0, max);
+    const kinds = Array.isArray(req.body?.kinds) ? list(req.body.kinds, 3, 10) : ['start', 'wicket', 'result'];
+    try {
+      await push.subscribe(req.params.id, req.user?.id, req.body?.subscription);
+      await push.follow(req.body.subscription.endpoint, list(req.body?.teams, 30, 60), kinds);
+    } catch { throw httpError(400, 'invalid_subscription', 'Invalid push subscription'); }
     res.status(201).json({ ok: true });
   }));
   api.post('/push/unsubscribe', wrap(async (req, res) => { if (push && req.body?.endpoint) await push.unsubscribe(String(req.body.endpoint)); res.json({ ok: true }); }));
@@ -371,7 +567,8 @@ export async function createApp(cfg, log = console) {
     }));
     // A missing hashed asset (old tab after a rebuild) must be a 404, never index.html.
     app.use('/assets', (_req, res) => res.status(404).type('text').send('Not found'));
-    app.get(/^\/(?!api|ws).*/,(_req, res) => res.setHeader('Cache-Control', 'no-cache').sendFile(path.join(webDist, 'index.html')));
+    const page = createPage({ file: path.join(webDist, 'index.html'), matches, store, cfg });
+    app.get(/^\/(?!api|ws).*/, wrap(async (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.type('html').send(await page(req.path)); }));
   } else {
     app.get('/', (_req, res) => res.type('text').send('Krikbuzz Live API is running. Build the web app with `npm run build`.'));
   }
@@ -383,12 +580,12 @@ export async function createApp(cfg, log = console) {
     if (err.type === 'entity.too.large') return res.status(413).json({ error: 'too_large', message: 'Request body too large' });
     const status = err.status || 500;
     if (status >= 500) log.error('[api]', err);
-    res.status(status).json({ error: err.error || 'server_error', message: status >= 500 ? 'Something went wrong' : err.message, ...(err.extra || {}) });
+    res.status(status).json({ error: err.error || 'server_error', message: status >= 500 && !err.expose ? 'Something went wrong' : err.message, ...(err.extra || {}) });
   });
 
   const server = http.createServer(app);
   server.keepAliveTimeout = 65_000;
-  hub = createHub({ server, store, pubsub, cfg, log });
+  hub = createHub({ server, store, pubsub, cfg, ipOf, log });
   for (const m of matches.list()) await hub.warm(m.id);
 
   return {
@@ -399,6 +596,7 @@ export async function createApp(cfg, log = console) {
       await new Promise((r) => server.close(() => r()));
       await pubsub.close();
       await db.close();
+      await simDb?.close();
     },
   };
 }

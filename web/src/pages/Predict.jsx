@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, CircleDot, XCircle, Hourglass, Target } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, CircleDot, XCircle, Hourglass, Target, UsersRound } from 'lucide-react';
 import { api } from '../api.js';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { nextOverFrom } from '../hooks/useMatch.js';
 import { Link } from '../router.jsx';
 import { PageHeader, TextLink, Avatar, Empty, TeamLogo, Slot, useToast } from '../components/ui.jsx';
+import ShareButton from '../components/Share.jsx';
 import { MatchSwitch, scoreOf } from '../components/match.jsx';
+import { rememberCall } from '../lib/calls.js';
 import { teamColors } from '../lib/teamColor.js';
 import { ago, fmtDate, plural } from '../lib/format.js';
 
@@ -130,7 +132,7 @@ function RunningOver({ v, now, call }) {
   return (
     <div className="pdo">
       <div className="pdo__balls">{balls.map((b) => <Slot key={b.seq} ball={b} />)}{!balls.length && <span className="pdx__none">Waiting for the first ball</span>}</div>
-      <p><b className="num">{now ? now.runs : sum(balls.map((b) => b.totalRuns || 0))}</b> {now ? 'runs so far' : 'runs off it'}{need && <span>{need}</span>}</p>
+      <p><b className="num">{now ? now.runs : sum(balls.map((b) => b.totalRuns || 0))}</b> {(now ? now.runs : sum(balls.map((b) => b.totalRuns || 0))) === 1 ? 'run' : 'runs'} {now ? 'so far' : 'off it'}{need && <span>{need}</span>}</p>
     </div>
   );
 }
@@ -199,15 +201,23 @@ function DemoPredict({ m, v, overTick, demoViews = [], openDemo }) {
   const { user } = useAuth();
   const toast = useToast();
   const id = m.match?.id || 'demo';
-  const target = useMemo(() => nextOverFrom(m.live), [m.live]);
+  const next = useMemo(() => nextOverFrom(m.live), [m.live]);
+  // The next over and the two after it, in the same innings.
+  const targets = useMemo(() => (next ? [0, 1, 2].map((k) => ({ ...next, over: next.over + k })).filter((t) => t.over < m.live.oversPerInnings) : []), [next, m.live?.oversPerInnings]);
+  const [want, setWant] = useState(null);
+  const target = targets.find((t) => keyOf(t) === want) || targets[0] || null;
+  const step = target ? target.over - next.over : 0;
   const [mine, setMine] = useState({ predictions: [], me: null });
   const [stats, setStats] = useState(null);
-  const [counts, setCounts] = useState(null);
+  const [allCounts, setAllCounts] = useState({});
   const [pick, setPick] = useState(null);
   const [busy, setBusy] = useState(false);
   const [scope, setScope] = useState('match');
   const [matchBoard, setMatchBoard] = useState(null);
   const tKey = target ? keyOf(target) : '';
+  const nextKey = next ? keyOf(next) : '';
+  const counts = allCounts[tKey] || null;
+  const setCounts = (t, c) => setAllCounts((x) => ({ ...x, [keyOf(t)]: c }));
 
   const loadMine = useCallback(async () => {
     if (!user) { setMine({ predictions: [], me: null }); setStats(null); return; }
@@ -216,8 +226,9 @@ function DemoPredict({ m, v, overTick, demoViews = [], openDemo }) {
   }, [user, id]);
   useEffect(() => { loadMine(); }, [loadMine, overTick]);
   useEffect(() => { api(`/matches/${id}/leaderboard?scope=match&limit=8`).then((r) => setMatchBoard(r.leaderboard)).catch(() => setMatchBoard((x) => x || [])); }, [id, overTick, m.live?.cycle]);
-  useEffect(() => { setPick(null); setCounts(null); if (!target) return; api(`/matches/${id}/predictions/open`).then((r) => { if (keyOf(r) === tKey) setCounts(r.counts); }).catch(() => {}); }, [tKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (m.poll?.counts && target && keyOf(m.poll) === tKey) setCounts(m.poll.counts); }, [m.poll, tKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPick(null); }, [tKey]);
+  useEffect(() => { if (!next) return; api(`/matches/${id}/predictions/open`).then((r) => setAllCounts(Object.fromEntries([r, ...(r.ahead || [])].map((t) => [keyOf(t), t.counts])))).catch(() => {}); }, [nextKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (m.poll?.counts) setCounts(m.poll, m.poll.counts); }, [m.poll]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const existing = mine.predictions.find((p) => target && keyOf(p) === tKey);
   const total = counts ? sum(Object.values(counts)) : 0;
@@ -229,10 +240,16 @@ function DemoPredict({ m, v, overTick, demoViews = [], openDemo }) {
   const started = cur && !cur.complete && !finished && cur.overRuns[at] !== undefined && cur.overRuns[at] !== null;
   const overs = cur ? cur.overRuns.slice(0, started ? at + 1 : cur.overRuns.length).map((runs, over) => ({ over, runs: runs ?? 0, now: !!started && over === at })) : [];
   const now = overs.find((o) => o.now) || null;
-  const crosses = !!target && !!cur && (target.cycle !== live.cycle || target.innings !== cur.number);
+  const crosses = !!next && !!cur && (next.cycle !== live.cycle || next.innings !== cur.number);
   // It locks on the first ball of the over: the balls left in this one, plus that ball.
-  const ballsLeft = target && cur && !crosses ? (started ? 6 - (cur.legalBalls % 6) : 0) + 1 : null;
-  const secs = useSecondsLeft(m.paused ? null : m.match?.ballIntervalMs, m.balls[m.balls.length - 1]?.ts, ballsLeft);
+  const ballsLeft = next && cur && !crosses ? (started ? 6 - (cur.legalBalls % 6) : 0) + 1 : null;
+  const secs0 = useSecondsLeft(m.paused ? null : m.match?.ballIntervalMs, m.balls[m.balls.length - 1]?.ts, ballsLeft);
+  const gap = m.match?.ballIntervalMs || 0;
+  const secsFor = (k) => (secs0 === null ? null : secs0 + Math.round((k * 6 * gap) / 1000));
+  const secs = secsFor(step);
+  // Arriving with the next over about to start: begin on the one after, with time to think.
+  const settled = useRef(false);
+  useEffect(() => { if (settled.current || secs0 === null || !targets.length) return; settled.current = true; if (secs0 < 15 && targets[1]) setWant(keyOf(targets[1])); }, [secs0, targets]);
   const batName = !target || !cur || target.cycle !== live.cycle ? null : target.innings === cur.number ? v?.teams[v.batIdx]?.name : v?.teams.find((t) => t.code === cur.bowlingTeam)?.name;
   const calls = Object.fromEntries(mine.predictions.filter((p) => cur && p.cycle === live.cycle && p.innings === cur.number).map((p) => [p.over, p.bucket]));
   const first = live?.innings[0];
@@ -241,13 +258,19 @@ function DemoPredict({ m, v, overTick, demoViews = [], openDemo }) {
   const colors = v ? teamColors(v.teams) : ['#1F55D6', '#C8102E'];
   const others = demoViews.filter((x) => x.id !== id && x.state === 'live').slice(0, 6);
 
+  // A call made before giving a name is locked in once the name is there.
+  const waiting = useRef(false);
+  useEffect(() => { const no = () => { waiting.current = false; }; window.addEventListener('kb:noname', no); return () => window.removeEventListener('kb:noname', no); }, []);
+  useEffect(() => { if (user && waiting.current) { waiting.current = false; submit(); } }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function submit() {
-    if (!user) { window.dispatchEvent(new Event('kb:askname')); return; }
+    if (!user) { waiting.current = true; window.dispatchEvent(new Event('kb:askname')); return; }
     if (!pick || existing || !target) return;
     setBusy(true);
     try {
-      const r = await api(`/matches/${id}/predictions`, { method: 'POST', body: { innings: target.innings, over: target.over, bucket: pick } });
-      setCounts(r.counts);
+      const r = await api(`/matches/${id}/predictions`, { method: 'POST', body: { innings: target.innings, over: target.over, bucket: pick, ahead: step > 0 || undefined } });
+      setCounts(target, r.counts);
+      rememberCall(id, target);
       toast(`Locked in ${pick} for over ${target.over + 1}`, 'ok');
     } catch (e) {
       toast(e.status === 423 ? 'That over has started. Try the next one.' : e.message, e.status === 409 ? 'warn' : 'err');
@@ -272,11 +295,21 @@ function DemoPredict({ m, v, overTick, demoViews = [], openDemo }) {
               <h2 id="q">How many runs will {batName || 'the batting side'} score in {when}?</h2>
               <p>{existing ? 'Your call is in' : secs === 0 ? 'Closing now' : secs !== null ? <><b className="num">{secs}</b> seconds left</> : 'Closes on the first ball'}</p>
             </div>
+            {targets.length > 1 && (
+              <div className="pdn" role="group" aria-label="Which over to call">
+                {targets.map((t, k) => {
+                  const made = mine.predictions.find((p) => keyOf(p) === keyOf(t));
+                  const s = secsFor(k);
+                  return <button key={t.over} type="button" aria-pressed={t === target} onClick={() => setWant(keyOf(t))}><b>Over {t.over + 1}</b><small className="num">{made ? `You called ${made.bucket}` : s === null ? 'Open' : `${s} s left`}</small></button>;
+                })}
+              </div>
+            )}
             <OverGrid overs={overs} target={target} crosses={crosses} calls={calls} chosen={chosen} locked={!!existing} counts={counts} total={total} onPick={setPick} limit={live.oversPerInnings} before={before} />
             <div className="pdc">
               {existing
                 ? <p className="pdc__ok"><CheckCircle2 size={20} aria-hidden="true" />You called {existing.bucket}. Points land when the over ends.</p>
                 : <button type="button" className="btn btn--primary" disabled={!pick || busy} onClick={submit}>{busy ? 'Locking in' : !pick ? 'Choose a range' : user ? `Lock in ${pick}` : `Add your name to lock in ${pick}`}</button>}
+              {existing && v && <ShareButton title="Share your call" label="Share your call" text={`I called ${existing.bucket} runs for over ${target.over + 1} of ${v.teams[0].short} v ${v.teams[1].short} on Krikbuzz. What's yours?`} path={`/matches/${id}`} />}
               <Points rows={[['10', 'Right range'], ['3', 'One range off'], ['0', 'Two off']]} />
             </div>
           </>
@@ -402,7 +435,7 @@ function LivePredict({ v, views, openMatch }) {
 export default function Predict({ mode, v, views, m, overTick, openMatch, demoViews, openDemo }) {
   return (
     <div className="page">
-      <PageHeader title="Predict" sub={mode === 'demo' ? 'Call the runs in each over' : 'Pick the winner of each match'} />
+      <PageHeader title="Predict" sub={mode === 'demo' ? 'Call the runs in each over' : 'Pick the winner of each match'} end={<Link to="/leagues" className="btn btn--secondary btn--sm"><UsersRound size={16} aria-hidden="true" />Friends leagues</Link>} />
       {mode === 'demo'
         ? <DemoPredict key={m.match?.id} m={m} v={v} overTick={overTick} demoViews={demoViews} openDemo={openDemo} />
         : <><MatchSwitch v={v} to="/matches" /><LivePredict v={v} views={views} openMatch={openMatch} /></>}

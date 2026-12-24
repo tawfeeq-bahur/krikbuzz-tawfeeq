@@ -2,6 +2,21 @@
 
 Source: `server/src/app.js`, `auth.js`, `ratelimit.js`, `hub.js`, `config.js`, `web/src/api.js`. `npm audit --omit=dev` reported **0 vulnerabilities** on 22 Dec 2026. No secret is committed (`git grep` for the CricketData key returns nothing).
 
+## Status, 24 Dec 2026
+
+| # | Now |
+|---|---|
+| S1 | Fixed. The visitor's address comes from Cloudflare's header on Render, or from `TRUST_PROXY` hops. Logins are also limited per email from any address. |
+| S2 | Fixed. In production the app will not use a password published in this repo, and closes an account that has one. |
+| S3 | Partly fixed. Changing or resetting a password and "Sign out everywhere" end older sessions. Tokens are still in `localStorage`. |
+| S4 | Fixed. Content-Security-Policy, HSTS, frame, opener and permissions headers. |
+| S5 | Reduced. The public page shows which features are on, with no error text. |
+| S7 | Fixed. 300 sockets per address (`SOCKETS_PER_IP`). |
+| S8 | Open. No chat reporting or bans yet. |
+| S10 | Partly fixed. Password reset and Google sign-in exist. Email addresses typed at sign-up are not verified. |
+
+Push alerts are only sent to browsers' own push services. S6, S9, S11 and S12 are unchanged.
+
 ## 1. What is solid
 
 | Area | Implementation |

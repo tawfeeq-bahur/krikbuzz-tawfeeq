@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Star, BarChart3, RotateCw } from 'lucide-react';
-import { usePrefs } from '../hooks/usePrefs.jsx';
 import { navigate } from '../router.jsx';
 import { PageHeader, Section, Segmented, Empty } from '../components/ui.jsx';
 import { SourceChips } from '../components/match.jsx';
@@ -10,6 +9,9 @@ import { cycleBalls, inningsSeries, oversOf } from '../lib/balls.js';
 import { Slot } from '../components/ui.jsx';
 import Commentary from '../components/Commentary.jsx';
 import Chat from '../components/Chat.jsx';
+import FollowButton, { AlertsButton } from '../components/Follow.jsx';
+import ShareButton from '../components/Share.jsx';
+import Highlights, { useLiveHighlights } from '../components/Highlights.jsx';
 import { GroundTab } from '../components/ground.jsx';
 import { useCycleBalls } from '../hooks/useCycleBalls.js';
 
@@ -46,7 +48,7 @@ function insights(innings, v) {
 
 const TABS = [
   // The 3D view is switched off for now; its code stays in components/Ground3D.jsx.
-  { id: 'live', label: 'Live' }, { id: 'card', label: 'Scorecard' }, { id: 'overs', label: 'Overs' },
+  { id: 'live', label: 'Live' }, { id: 'highlights', label: 'Highlights' }, { id: 'card', label: 'Scorecard' }, { id: 'overs', label: 'Overs' },
   { id: 'charts', label: 'Charts' }, { id: 'ground', label: 'Ground' }, { id: 'commentary', label: 'Commentary' }, { id: 'chat', label: 'Chat' }, { id: 'info', label: 'Info' },
 ];
 const ALIAS = { summary: 'live' };
@@ -166,8 +168,7 @@ function Terminal({ v, innings, seriesBy, cols, innCols, hasBalls }) {
   );
 }
 
-export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
-  const { isFollowing, toggleFollow } = usePrefs();
+export default function Scorecard({ mode, v, m, detail, fresh, teamName, overTick }) {
   const room = useRoomChat(mode === 'live' ? v?.chatId : null);
   const innings = useMemo(() => (mode === 'demo' ? demoInnings(v?.card, teamName) : realInnings(detail?.data?.scorecard, v?.teams || [])), [mode, v?.card, v?.teams, detail?.data, teamName]);
   const [inn, setInn] = useState(null);
@@ -182,6 +183,8 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
   const hasBalls = Object.keys(byInn).length > 0;
   const cycle = useCycleBalls(mode === 'demo' ? v?.id : null, mode === 'demo' ? v?.matchNo : null, mode === 'demo' ? m?.balls || [] : []);
   const teamMap = useMemo(() => Object.fromEntries((v?.teams || []).map((t, i) => [t.code || t.short, { ...t, color: teamColors(v.teams)[i] }])), [v?.teams]);
+
+  const moments = useLiveHighlights(v?.id, `${v?.matchNo}:${overTick}`, mode === 'demo' && view === 'highlights');
 
   if (!v) {
     return (
@@ -254,7 +257,7 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
   );
 
   // 3D and Ground need ball-by-ball data, which only the simulator has.
-  const tabs = TABS.filter((t) => (!['commentary', '3d', 'ground'].includes(t.id) || mode === 'demo') && (t.id !== 'overs' || innings.length));
+  const tabs = TABS.filter((t) => (!['commentary', '3d', 'ground', 'highlights'].includes(t.id) || mode === 'demo') && (t.id !== 'overs' || innings.length));
   const maxOvers = v.limitBalls ? v.limitBalls / 6 : null;
   const infoTab = (
     <div className="cols">
@@ -283,21 +286,9 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
         <section className="panel">
           <header className="panel__head"><div><h2>Match</h2></div></header>
           <dl className="facts">
-            {[['Competition', v.league || v.series], ['Match', v.matchNo ? `Match ${v.matchNo}` : v.name], ['Format', v.format], ['Venue', v.venue], ['Toss', toss ? `${toss.winner} chose to ${toss.choice}` : null], ['Date', v.startsAt ? fmtDate(v.startsAt) : null], ['Data', v.kind === 'demo' ? 'Simulated match, made-up teams' : 'CricketData.org']].filter((x) => x[1]).map(([k, x]) => <div key={k}><dt>{k}</dt><dd>{x}</dd></div>)}
+            {[['Competition', v.league || v.series], ['Match', v.matchNo ? `Match ${v.matchNo}` : v.name], ['Format', v.format], ['Venue', v.venue], ['Toss', toss ? `${toss.winner} chose to ${toss.choice}` : null], ['Date', v.startsAt ? fmtDate(v.startsAt) : null], ['Data', v.kind === 'demo' ? 'Simulated match, made-up players' : 'CricketData.org']].filter((x) => x[1]).map(([k, x]) => <div key={k}><dt>{k}</dt><dd>{x}</dd></div>)}
           </dl>
         </section>
-        {v.kind === 'real' && (
-          <section className="panel">
-            <header className="panel__head"><div><h2>Follow</h2><p>Get alerts for these teams</p></div></header>
-            <div className="btnrow">
-              {v.teams.map((t) => (
-                <button key={t.name} type="button" className="btn btn--secondary btn--sm" onClick={() => toggleFollow(t.name)} aria-pressed={isFollowing(t.name)}>
-                  <Star size={14} aria-hidden="true" fill={isFollowing(t.name) ? 'currentColor' : 'none'} />{isFollowing(t.name) ? `Following ${t.short}` : `Follow ${t.short}`}
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
       </div>
     </div>
   );
@@ -336,6 +327,11 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
     <div className="page page--mc">
       <PageHeader title={v.teams?.length > 1 ? `${v.teams[0].name} v ${v.teams[1].name}` : v.name || 'Match centre'} end={<button type="button" className="btn btn--secondary btn--sm" onClick={() => navigate('/matches')}>Change match</button>} />
       <MatchHeader v={v} fresh={fresh} innings={innings} extra={extra} />
+      <div className="fbar">
+        {v.teams.map((t) => <FollowButton key={t.name} name={t.name} label={t.short} />)}
+        <AlertsButton teams={v.teams.map((t) => t.name)} matchId={mode === 'demo' ? v.id : 'demo'} />
+        <ShareButton title="Share this match" text={`${v.teams.map((t) => (t.score ? `${t.name} ${t.score.runs}/${t.score.wickets}` : t.name)).join(' v ')}. Follow it on Krikbuzz${mode === 'demo' ? ' (simulated match)' : ''}:`} path={`/matches/${encodeURIComponent(v.id)}`} />
+      </div>
       <Tabs tabs={tabs} value={tabs.some((t) => t.id === view) ? view : 'live'} onChange={pickView} />
       <div id="mc-panel" role="tabpanel" aria-labelledby={`tab-${view}`} className="mc">
         {view === 'card' ? tables
@@ -344,6 +340,7 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
               : view === 'chat' ? <Chat matchId={v.chatId} messages={mode === 'demo' ? m.chat : room.messages} onSent={room.reload} viewers={mode === 'demo' ? m.viewers : null} />
               : view === '3d' && mode === 'demo' ? <Suspense fallback={<div className="g3d g3d--off"><p>Loading the ground</p></div>}><Ground3D balls={cycle} teams={teamMap} /></Suspense>
               : view === 'ground' && mode === 'demo' ? <GroundTab balls={cycle} innings={innings} cols={innCols} />
+              : view === 'highlights' && mode === 'demo' ? <Highlights moments={moments} teams={Object.values(teamMap)} scope={`${v.id}:${v.matchNo}`} />
               : view === 'charts' ? charts
                 : view === 'info' ? infoTab : liveTab}
       </div>

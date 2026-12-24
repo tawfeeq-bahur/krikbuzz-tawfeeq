@@ -10,7 +10,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     try { return JSON.parse(localStorage.getItem(USER_KEY)); } catch { return null; }
   });
-  const [dialog, setDialog] = useState(null); // null | 'login' | 'signup'
+  const [dialog, setDialog] = useState(null); // null | 'login' | 'signup' | 'forgot'
 
   const save = (u, token) => {
     setUser(u);
@@ -39,10 +39,16 @@ export function AuthProvider({ children }) {
     save(r.user, r.token);
     return r.user;
   }, []);
+  // Each of these answers with a fresh session for this device.
+  const session = useCallback(async (path, body) => { const r = await api(path, { method: 'POST', body }); save(r.user, r.token); return r.user; }, []);
+  const google = useCallback((credential) => session('/auth/google', { credential }), [session]);
+  const reset = useCallback((token, password) => session('/auth/reset', { token, password }), [session]);
+  const changePassword = useCallback((current, password) => session('/auth/password', { current, password }), [session]);
+  const logoutAll = useCallback(async () => { await api('/auth/logout-all', { method: 'POST', body: {} }); save(null, null); }, []);
   const logout = useCallback(() => save(null, null), []);
   const isGuest = isGuestUser(user);
 
-  const value = useMemo(() => ({ user, isGuest, login, signup, guest, logout, dialog, openAuth: (mode = 'login') => setDialog(mode), closeAuth: () => setDialog(null) }), [user, isGuest, login, signup, guest, logout, dialog]);
+  const value = useMemo(() => ({ user, isGuest, login, signup, guest, google, reset, changePassword, logoutAll, logout, dialog, openAuth: (mode = 'login') => setDialog(mode), closeAuth: () => setDialog(null) }), [user, isGuest, login, signup, guest, google, reset, changePassword, logoutAll, logout, dialog]);
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }
 

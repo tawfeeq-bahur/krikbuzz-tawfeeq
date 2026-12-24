@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ChevronRight, UsersRound } from 'lucide-react';
 import { api } from '../api.js';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { nextOverFrom } from '../hooks/useMatch.js';
@@ -213,6 +214,7 @@ export default function Leaderboard({ overTick, mode, query, demoId = 'demo', m,
     <div className="page">
       <PageHeader title="Leaderboard" sub={picks ? 'Winner picks on real matches' : `Over calls in the simulator${teams ? `, ${teams[0].code} v ${teams[1].code}` : ''}`}
         end={<div className="gf" role="group" aria-label="Leaderboard">{SCOPES.map(([id, text]) => <button key={id} type="button" aria-pressed={scope === id} onClick={() => setScope(id)}>{text}</button>)}</div>} />
+      <Link to="/leagues" className="lgb"><UsersRound size={24} aria-hidden="true" /><span><b>Friends leagues</b><small>Play against people you know</small></span><ChevronRight size={20} aria-hidden="true" /></Link>
       {!raw && !err ? <div className="skel" style={{ height: 420 }} /> : (
         <div className="pd">
           <section className="pdx lbh">

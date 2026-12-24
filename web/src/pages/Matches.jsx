@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Search, RotateCw, Globe2, ChevronRight, KeyRound, X, CalendarDays, MapPin, Trophy, Radio } from 'lucide-react';
+import { Search, RotateCw, Globe2, ChevronRight, ChevronDown, KeyRound, X, CalendarDays, MapPin, Trophy, Radio } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { api } from '../api.js';
 import { Avatar } from '../components/ui.jsx';
@@ -168,7 +168,7 @@ function MatchDrawer({ v, demo, onClose, onOpen }) {
           )}
         </div>
         <footer className="drw__f">
-          <button type="button" className="btn btn--primary btn--block" onClick={() => onOpen(v, '/')}><Radio size={16} aria-hidden="true" />{live ? 'Watch this match' : 'Open this match'}</button>
+          <button type="button" className="btn btn--primary btn--block" onClick={() => onOpen(v)}><Radio size={16} aria-hidden="true" />{live ? 'Watch this match' : 'Open this match'}</button>
         </footer>
       </aside>
     </>,
@@ -210,6 +210,13 @@ export default function Matches({ mode, views, demoViews, real, query, openMatch
       ? [['Live now', after.filter((x) => x.state === 'live')], ['Upcoming', after.filter((x) => x.state === 'upcoming')], ['Completed', after.filter((x) => x.state === 'result')]]
       : [[null, after]];
 
+  // Phones start with one section open, so the page is a list of leagues and not an endless scroll.
+  const [flip, setFlip] = useState({});
+  const phone = useMemo(() => window.matchMedia('(max-width: 760px)').matches, []);
+  const withFollowed = groups.filter(([, list]) => list.some((x) => x.teams.some((t) => isFollowing(t.name)))).map(([t]) => t);
+  const firstFull = groups.find(([, list]) => list.length)?.[0];
+  const isOpen = (title) => (!title || term ? true : flip[title] ?? (!phone || (withFollowed.length ? withFollowed.includes(title) : title === firstFull)));
+
   const leagues = demo ? [...new Set(all.map((x) => x.league))] : [];
   const updated = !demo && real.data?.fetchedAt ? `Updated ${ago(real.data.fetchedAt)}` : '';
   const ready = demo ? demoViews.length > 0 : real.data?.configured;
@@ -248,13 +255,14 @@ export default function Matches({ mode, views, demoViews, real, query, openMatch
           {groups.filter(([, list]) => list.length).map(([title, list]) => (
             <section key={title || 'all'} className="mx__sec" aria-label={title || 'Matches'}>
               {title && (
-                <header className="mx__sech">
+                <header className="mx__sech"><button type="button" aria-expanded={isOpen(title)} onClick={() => { const was = isOpen(title); setFlip((x) => ({ ...x, [title]: !was })); }}>
                   {demo && <LeagueMark league={title} size={30} />}
                   <h2>{title}</h2>
                   <small className="num">{list.length} match{list.length === 1 ? '' : 'es'}</small>
-                </header>
+                  <ChevronDown size={22} aria-hidden="true" />
+                </button></header>
               )}
-              <div className="mx__grid">{list.map((x) => <MatchTile key={x.id} v={x} selected={x.id === selId} onOpen={() => setSelId(x.id)} />)}</div>
+              {isOpen(title) && <div className="mx__grid">{list.map((x) => <MatchTile key={x.id} v={x} selected={x.id === selId} onOpen={() => setSelId(x.id)} />)}</div>}
             </section>
           ))}
 

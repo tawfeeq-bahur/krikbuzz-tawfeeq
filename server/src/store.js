@@ -1,5 +1,6 @@
 // Domain queries. Everything that touches SQL lives here.
 export function createStore(db) {
+  const parsePush = (s) => ({ endpoint: s.endpoint, matchId: s.match_id, data: s.data, teams: s.teams ? JSON.parse(s.teams) : [], kinds: s.kinds ? JSON.parse(s.kinds) : null });
   const parseBall = (r) => {
     const b = JSON.parse(r.data);
     b.seq = Number(r.seq);
@@ -21,6 +22,48 @@ export function createStore(db) {
     userById: (id) => db.get('SELECT * FROM users WHERE id = ?', [id]),
     setRole: (id, role) => db.run('UPDATE users SET role = ? WHERE id = ?', [role, id]),
     setPassword: (id, hash) => db.run('UPDATE users SET password_hash = ? WHERE id = ?', [hash, id]),
+    userByGoogle: (sub) => db.get('SELECT * FROM users WHERE google_sub = ?', [sub]),
+    setGoogle: (id, sub) => db.run('UPDATE users SET google_sub = ? WHERE id = ?', [sub, id]),
+    setPrefs: (id, prefs) => db.run('UPDATE users SET prefs = ? WHERE id = ?', [JSON.stringify(prefs), id]),
+    /** Every token signed before this stops working. */
+    endSessions: (id) => db.run('UPDATE users SET token_version = token_version + 1 WHERE id = ?', [id]),
+    /** A simulator guest becomes a full account and keeps the points already earned. */
+    async upgradeGuest(id, { email, name, passwordHash, googleSub = null }) {
+      await db.run('UPDATE users SET email = ?, name = ?, password_hash = ?, google_sub = ? WHERE id = ?', [email, name, passwordHash, googleSub, id]);
+      return this.userById(id);
+    },
+    async saveReset(tokenHash, userId, expiresAt) {
+      await db.run('DELETE FROM password_resets WHERE user_id = ? OR expires_at < ?', [userId, Date.now()]);
+      await db.run('INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)', [tokenHash, userId, expiresAt]);
+    },
+    /** Uses the token up in the same statement, so it can never work twice. */
+    async takeReset(tokenHash) {
+      const r = await db.get('DELETE FROM password_resets WHERE token_hash = ? RETURNING user_id, expires_at', [tokenHash]);
+      return r && Number(r.expires_at) > Date.now() ? Number(r.user_id) : null;
+    },
+
+    // ---- friends leagues
+    async createLeague({ code, name, ownerId }) {
+      const r = await db.run('INSERT INTO leagues (code, name, owner_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING', [code, name, ownerId, Date.now()]);
+      return r.changes > 0;
+    },
+    league: (code) => db.get('SELECT l.*, u.name AS owner_name, (SELECT COUNT(*) FROM league_members m WHERE m.code = l.code) AS members FROM leagues l JOIN users u ON u.id = l.owner_id WHERE l.code = ?', [code]),
+    userLeagues: (userId) => db.all('SELECT l.*, u.name AS owner_name, (SELECT COUNT(*) FROM league_members x WHERE x.code = l.code) AS members FROM league_members m JOIN leagues l ON l.code = m.code JOIN users u ON u.id = l.owner_id WHERE m.user_id = ? ORDER BY m.joined_at DESC', [userId]),
+    joinLeague: (code, userId) => db.run('INSERT INTO league_members (code, user_id, joined_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', [code, userId, Date.now()]),
+    leaveLeague: (code, userId) => db.run('DELETE FROM league_members WHERE code = ? AND user_id = ?', [code, userId]),
+    inLeague: async (code, userId) => !!(await db.get('SELECT 1 AS x FROM league_members WHERE code = ? AND user_id = ?', [code, userId])),
+    async deleteLeague(code) {
+      await db.run('DELETE FROM league_members WHERE code = ?', [code]);
+      await db.run('DELETE FROM leagues WHERE code = ?', [code]);
+    },
+    /** Over calls in every simulator match plus winner picks, counted from the day the league began. */
+    leagueTable: (code, since) => db.all(
+      `SELECT m.user_id, u.name, COALESCE(p.points, 0) + COALESCE(r.points, 0) AS points,
+              COALESCE(p.n, 0) + COALESCE(r.n, 0) AS calls, COALESCE(p.hit, 0) + COALESCE(r.hit, 0) AS hits
+         FROM league_members m JOIN users u ON u.id = m.user_id
+         LEFT JOIN (SELECT user_id, SUM(points) AS points, COUNT(*) AS n, SUM(CASE WHEN points = 10 THEN 1 ELSE 0 END) AS hit FROM predictions WHERE created_at >= ? AND user_id IN (SELECT user_id FROM league_members WHERE code = ?) GROUP BY user_id) p ON p.user_id = m.user_id
+         LEFT JOIN (SELECT user_id, SUM(points) AS points, COUNT(*) AS n, SUM(CASE WHEN status = 'won' THEN 1 ELSE 0 END) AS hit FROM real_picks WHERE created_at >= ? AND user_id IN (SELECT user_id FROM league_members WHERE code = ?) GROUP BY user_id) r ON r.user_id = m.user_id
+        WHERE m.code = ? ORDER BY points DESC, hits DESC, calls ASC, m.joined_at ASC`, [since, code, since, code, code]),
 
     // ---- matches
     async upsertMatch(m) {
@@ -108,7 +151,7 @@ export function createStore(db) {
       db.all(
         `SELECT p.user_id, u.name, COALESCE(SUM(p.points), 0) AS points,
                 COUNT(*) AS predictions,
-                SUM(CASE WHEN p.points = 10 THEN 1 ELSE 0 END) AS exact
+                SUM(CASE WHEN p.points = 10 THEN 1 ELSE 0 END) AS exact, MIN(p.created_at) AS first_at
            FROM predictions p JOIN users u ON u.id = p.user_id
           WHERE p.match_id = ?${cycle === null ? '' : ' AND p.cycle = ?'}
           GROUP BY p.user_id, u.name
@@ -121,11 +164,28 @@ export function createStore(db) {
       const args = (...a) => (cycle === null ? a : [...a.slice(0, 1), cycle, ...a.slice(1)]);
       const me = await db.get(`SELECT COALESCE(SUM(points), 0) AS points, COUNT(*) AS predictions FROM predictions WHERE match_id = ?${c} AND user_id = ?`, args(matchId, userId));
       if (!me || !Number(me.predictions)) return null;
-      const above = await db.get(
-        `SELECT COUNT(*) AS n FROM (SELECT user_id, COALESCE(SUM(points), 0) AS pts FROM predictions WHERE match_id = ?${c} GROUP BY user_id) t WHERE t.pts > ?`,
-        args(matchId, Number(me.points)),
+      return { rank: await this.playersAbove(matchId, Number(me.points), cycle, userId) + 1, points: Number(me.points), predictions: Number(me.predictions) };
+    },
+    // `except`: the fan being ranked, whose own points may rise between the two queries.
+    async playersAbove(matchId, points, cycle = null, except = 0) {
+      const r = await db.get(
+        `SELECT COUNT(*) AS n FROM (SELECT user_id, COALESCE(SUM(points), 0) AS pts FROM predictions WHERE match_id = ?${cycle === null ? '' : ' AND cycle = ?'} AND user_id <> ? GROUP BY user_id) t WHERE t.pts > ?`,
+        cycle === null ? [matchId, except, points] : [matchId, cycle, except, points],
       );
-      return { rank: Number(above.n) + 1, points: Number(me.points), predictions: Number(me.predictions) };
+      return Number(r.n);
+    },
+    // ---- used by split-store.js
+    predictedCycles: () => db.all('SELECT match_id, MAX(cycle) AS cycle FROM predictions GROUP BY match_id'),
+    /** Where each fixture stood in a database that used to hold the simulator's balls too. */
+    async ballMarks() {
+      const there = await db.get(db.dialect === 'pg' ? "SELECT 1 AS x WHERE to_regclass('balls') IS NOT NULL" : "SELECT 1 AS x FROM sqlite_master WHERE name = 'balls'");
+      if (!there) return {};
+      const rows = await db.all('SELECT match_id, MAX(cycle) AS cycle, MAX(seq) AS seq FROM balls GROUP BY match_id');
+      return Object.fromEntries(rows.map((r) => [r.match_id, { cycle: Number(r.cycle), seq: Number(r.seq) }]));
+    },
+    async pruneSamples(matchId, beforeCycle) {
+      await db.run('DELETE FROM predictions WHERE match_id = ? AND cycle < ?', [matchId, beforeCycle]);
+      await db.run('DELETE FROM chat_messages WHERE id < (SELECT MAX(id) FROM chat_messages) - 2000');
     },
     countPlayers: async (matchId) => Number((await db.get('SELECT COUNT(DISTINCT user_id) AS n FROM predictions WHERE match_id = ?', [matchId]))?.n || 0),
     allUserPredictions: (matchId, userId) =>
@@ -178,7 +238,19 @@ export function createStore(db) {
       return rows.map((r) => ({ matchId: r.match_id, cycle: r.cycle, ts: Number(r.created_at), ...JSON.parse(r.data) }));
     },
     // Keep the last 60 matches of each fixture: about 1,400 small rows across 24 fixtures.
-    pruneResults: (matchId, beforeCycle) => db.run('DELETE FROM results WHERE match_id = ? AND cycle < ?', [matchId, beforeCycle]),
+    async pruneResults(matchId, beforeCycle) {
+      await db.run('DELETE FROM results WHERE match_id = ? AND cycle < ?', [matchId, beforeCycle]);
+      await db.run('DELETE FROM highlights WHERE match_id = ? AND cycle < ?', [matchId, beforeCycle]);
+    },
+    async result(matchId, cycle) {
+      const r = await db.get('SELECT * FROM results WHERE match_id = ? AND cycle = ?', [matchId, cycle]);
+      return r ? { matchId: r.match_id, cycle: r.cycle, ts: Number(r.created_at), ...JSON.parse(r.data) } : null;
+    },
+    saveHighlights: (matchId, cycle, data) => db.run('INSERT INTO highlights (match_id, cycle, data) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', [matchId, cycle, JSON.stringify(data)]),
+    async highlights(matchId, cycle) {
+      const r = await db.get('SELECT data FROM highlights WHERE match_id = ? AND cycle = ?', [matchId, cycle]);
+      return r ? JSON.parse(r.data) : null;
+    },
     saveSummary: (matchId, cycle, innings, data) =>
       db.run('INSERT INTO summaries (match_id, cycle, innings, data, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING', [matchId, cycle, innings, JSON.stringify(data), Date.now()]),
     async summaries(matchId, cycle) {
@@ -194,7 +266,10 @@ export function createStore(db) {
         [endpoint, userId, matchId, JSON.stringify(data), Date.now()],
       ),
     deletePush: (endpoint) => db.run('DELETE FROM push_subscriptions WHERE endpoint = ?', [endpoint]),
-    pushSubscriptions: (matchId) => db.all('SELECT * FROM push_subscriptions WHERE match_id = ?', [matchId]),
+    setPushTeams: (endpoint, teams, kinds) => db.run('UPDATE push_subscriptions SET teams = ?, kinds = ? WHERE endpoint = ?', [teams.length ? JSON.stringify(teams) : null, JSON.stringify(kinds), endpoint]),
+    async pushFor(matchId) {
+      return (await db.all('SELECT * FROM push_subscriptions WHERE match_id = ? OR teams IS NOT NULL', [matchId])).map(parsePush);
+    },
 
     // ---- kv
     async kvGet(k) { const r = await db.get('SELECT v FROM kv WHERE k = ?', [k]); return r ? r.v : null; },

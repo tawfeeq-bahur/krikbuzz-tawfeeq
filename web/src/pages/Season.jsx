@@ -5,6 +5,7 @@ import { Search, Trophy, Shield, ArrowUpDown, Radio, X } from 'lucide-react';
 import { api } from '../api.js';
 import { Link, navigate } from '../router.jsx';
 import { PageHeader, Empty } from '../components/ui.jsx';
+import FollowButton from '../components/Follow.jsx';
 import { Crest, LeagueMark } from '../components/crest.jsx';
 import { ago, plural } from '../lib/format.js';
 import { ink } from '../lib/teamColor.js';
@@ -142,7 +143,7 @@ function PlayingNow({ rows, onOpen }) {
         <ul className="pdo2 pdo2--one">
           {rows.map((x) => (
             <li key={x.id}>
-              <button type="button" onClick={() => onOpen(x.id, '/')}>
+              <button type="button" onClick={() => onOpen(x.id)}>
                 {x.teams.map((t, i) => <span key={t.code} className={x.batIdx === i ? 'is-bat' : ''}><Crest team={t} size={26} /><b>{t.name}</b><em className="num">{t.score ? `${t.score.runs}/${t.score.wickets}` : ''}</em></span>)}
                 <small>{x.line}</small>
               </button>
@@ -209,8 +210,10 @@ function LatestResults({ data, rows, wide }) {
         <ul className={`pdo2 pdo2--res ${wide ? '' : 'pdo2--one'}`}>
           {rows.map((r) => (
             <li key={`${r.matchId}:${r.cycle}`}>
+              <Link to={`/results/${r.matchId}/${r.cycle}`}>
               {r.innings.map((i) => { const t = teamOf(data, i.team); return <span key={i.team} className={r.winner === i.team ? 'is-bat' : ''}><Crest team={t} size={26} /><b>{t.name}</b><em className="num">{i.runs}/{i.wickets}</em></span>; })}
               <small>{r.result}, {ago(r.ts)}</small>
+              </Link>
             </li>
           ))}
         </ul>
@@ -237,7 +240,7 @@ function ResultsList({ data, rows, title, full }) {
                   </div>
                 );
               })}
-              <p className="rl__res">{r.result}</p>
+              <Link to={`/results/${r.matchId}/${r.cycle}`} className="rl__res rl__go">{r.result}<span>Scorecard and highlights</span></Link>
             </li>
           ))}
         </ul>
@@ -563,6 +566,7 @@ export function TeamPage({ code, openDemo }) {
           <p className="thero__home">Home ground: {t.venue}. Plays {opp.name}.</p>
           <div className="thero__act">
             <button type="button" className="btn btn--primary" onClick={() => openDemo(t.fixture)}><Radio size={16} aria-hidden="true" />Watch live</button>
+            <FollowButton name={t.name} label="team" />
             <Link to={`/teams/${opp.code}`} className="btn btn--secondary">Opponent: {opp.code}</Link>
           </div>
         </div>

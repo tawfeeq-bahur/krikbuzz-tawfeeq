@@ -52,7 +52,7 @@ Development with hot reload: `npm run dev:server` and `npm run dev:web` (Vite on
 ## Tests
 
 ```bash
-npm test                                   # 64 tests: contract, unit, AI guardrails, 2-instance cluster
+npm test                                   # 104 tests: contract, accounts, leagues, unit, AI guardrails, 2-instance cluster
 TEST_DATABASE_URL=postgres://... npm test  # the same suite against Postgres
 npm run loadtest -- http://localhost:8080 50 30   # 50 WebSocket clients, drop half, reconnect with since
 ```
@@ -61,6 +61,9 @@ npm run loadtest -- http://localhost:8080 50 30   # 50 WebSocket clients, drop h
 |---|---|
 | `contract.test.js` | Every endpoint in the required contract, WS replay order, reconnect replay, 20-socket fan-out under 1 s, predictions (open / 401 / 400 / 409 / 423 / scoring 10-3-0), scoreboard legal-ball maths, chat 401/422/429 + realtime, Ask grounding/refusals, commentary-after-ball ordering, admin-only simulate. |
 | `unit.test.js` | Cricket engine (wides, no-balls, strike rotation, all out, chases, exact replay, 20 simulated matches balance), prediction scoring, grounding guard, moderation (incl. false positives like "Scunthorpe"), deterministic Ask answers. |
+| `account.test.js` | Google sign-in (forged, expired and foreign tokens refused), account takeover, guest upgrades, password reset, ending sessions, real client address, security headers. |
+| `social.test.js` | Friends leagues, calling overs ahead, highlights and finished matches, link previews, team alerts, upgrading an older database. |
+| `storage.test.js` | The Supabase script matches the server's schema, preferences saved per account, tables closed to other database roles. |
 | `ai.test.js` | The LLM paths against a fake OpenAI-compatible server: grounded output used, invented numbers rejected, timeouts and 5xx fall back. |
 | `cluster.test.js` | Two instances + Redis: one simulator leader, a fan on B gets A's balls in order, chat crosses instances, shared rate limit, leader crash → takeover with no seq gap. |
 
@@ -182,9 +185,9 @@ The ball path itself (one insert + one publish per ball) is nowhere near a limit
 
 ## Deploying
 
-**Render (one click, free tier):** Dashboard → New → **Blueprint** → select this repo. [`render.yaml`](render.yaml) creates the web service and a Postgres database. Set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and (optionally) `LLM_API_KEY` when prompted. Free web services sleep after 15 minutes without inbound traffic; the server pings its own public URL (`RENDER_EXTERNAL_URL`, set by Render) every `KEEPALIVE_MIN` (10) minutes, so the demo match stays live without any outside monitor. One always-on service uses ~744 of the 750 free instance-hours a month. If it ever does sleep, the simulator resumes from the stored `seq` on wake-up.
+**Render (one click, free tier):** Dashboard → New → **Blueprint** → select this repo. [`render.yaml`](render.yaml) creates the web service. Set `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` and any optional keys when prompted. [`docs/SETUP.md`](docs/SETUP.md) walks through the database, Google sign-in and reset emails. Free web services sleep after 15 minutes without inbound traffic; the server pings its own public URL (`RENDER_EXTERNAL_URL`, set by Render) every `KEEPALIVE_MIN` (10) minutes, so the demo match stays live without any outside monitor. One always-on service uses ~744 of the 750 free instance-hours a month. If it ever does sleep, simulated matches start again on wake-up; accounts, points and chat are in the database.
 
-**Supabase instead of Render Postgres** (free, does not expire after 30 days): create a project at supabase.com → **Connect** → copy the **Session pooler** URI (IPv4-reachable from Render) and set it as `DATABASE_URL`. Tables are created automatically on first boot.
+**Database: Supabase** (Render's own free Postgres expires after 30 days): create a project at supabase.com → **Connect** → copy the **Session pooler** URI (IPv4-reachable from Render) and set it as `DATABASE_URL`. Tables are created automatically on first boot.
 
 **Real cricket:** sign up free at cricketdata.org, copy the API key and set `CRICKET_API_KEY`. The server fetches `/currentMatches` at most every `CRICKET_REFRESH_MIN` (15) minutes, stores it in the database and shares it with every fan, so the free 100-calls-a-day quota is never exceeded. The always-on `demo` match stays simulated: the realtime contract needs a ball at least every 3 seconds, forever, which no real match can give.
 

@@ -37,7 +37,7 @@ export default function Welcome({ onPick, current, live, expired }) {
       </div>
 
       {expired && <p className="welcome__warn">Your session ended. Sign in again to follow live data, or watch the demo.</p>}
-      <p className="welcome__note">Real scores come from CricketData.org. The simulator uses made-up teams and is always labelled. You can switch at any time from the top bar.</p>
+      <p className="welcome__note">Real scores come from CricketData.org. The simulator uses real team names with made-up players, and is always labelled. You can switch at any time.</p>
     </main>
   );
 }

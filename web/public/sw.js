@@ -2,7 +2,7 @@
 //  - app shell: network-first navigation, cached fallback  -> the app opens offline
 //  - hashed assets + fonts: cache-first
 //  - match snapshot / scorecard API: network-first with cached fallback -> last scorecard offline
-//  - push: wicket notifications
+//  - push: match starts, wickets and results for followed teams
 const VERSION = 'kb-v4';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/favicon-32.png', '/brand/logo-h.webp'];
 
@@ -69,7 +69,7 @@ self.addEventListener('notificationclick', (e) => {
   const url = (e.notification.data && e.notification.data.url) || '/';
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-      for (const c of list) if ('focus' in c) return c.focus();
+      for (const c of list) if ('focus' in c) return c.focus().then((w) => (w && 'navigate' in w ? w.navigate(url) : w)).catch(() => self.clients.openWindow(url));
       return self.clients.openWindow(url);
     }),
   );

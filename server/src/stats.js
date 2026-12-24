@@ -21,8 +21,10 @@ export function resultRecord(meta, state) {
       legalBalls: inn.legalBalls,
       fours: inn.fours,
       sixes: inn.sixes,
+      extras: { ...inn.extras },
+      fow: inn.fallOfWickets,
       overRuns: inn.overRuns.map((r) => r ?? 0),
-      bat: inn.battingOrder.map((n) => { const b = inn.batters[n]; return [b.name, b.runs, b.balls, b.fours, b.sixes, b.out ? 1 : 0]; }),
+      bat: inn.battingOrder.map((n) => { const b = inn.batters[n]; return [b.name, b.runs, b.balls, b.fours, b.sixes, b.out ? 1 : 0, b.out || '']; }),
       bowl: inn.bowlingOrder.map((n) => { const b = inn.bowlers[n]; return [b.name, b.legalBalls, b.runs, b.wickets, b.dots]; }),
     })),
   };

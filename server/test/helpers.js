@@ -12,7 +12,7 @@ export async function startServer({ fresh = true, ...overrides } = {}) {
     const { default: pg } = await import('pg');
     const c = new pg.Client({ connectionString: pgUrl });
     await c.connect();
-    await c.query('DROP TABLE IF EXISTS users, matches, balls, predictions, chat_messages, summaries, push_subscriptions, kv');
+    await c.query('DROP TABLE IF EXISTS users, matches, balls, predictions, chat_messages, summaries, push_subscriptions, kv, real_picks, results, highlights, leagues, league_members, password_resets');
     await c.end();
   }
   const cfg = loadConfig({
@@ -28,6 +28,8 @@ export async function startServer({ fresh = true, ...overrides } = {}) {
     oversPerInnings: 5,
     simSeed: 'tests',
     demoMatches: 1,
+    simInMemory: !!pgUrl && !overrides.redisUrl,
+    simBackfill: 0,
     featuredMatches: false,
     sampleFans: 0,
     ...overrides,

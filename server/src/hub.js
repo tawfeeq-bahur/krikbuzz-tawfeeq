@@ -11,7 +11,7 @@ import { WebSocketServer } from 'ws';
 const HEARTBEAT_MS = 25_000;
 const MAX_BUFFERED = 4 * 1024 * 1024; // drop clients that cannot keep up instead of blowing memory
 
-export function createHub({ server, store, pubsub, cfg, log = console }) {
+export function createHub({ server, store, pubsub, cfg, ipOf, log = console }) {
   const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 16 * 1024 });
   /** matchId -> { clients:Set, buffer: ball[], latestSeq } */
   const rooms = new Map();
@@ -89,10 +89,19 @@ export function createHub({ server, store, pubsub, cfg, log = console }) {
     return out;
   }
 
+  const perIp = new Map();
+  const LOCAL = /^(::1|127\.|::ffff:127\.)/; // the load test runs from this machine
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url, 'http://x');
     if (url.pathname !== '/ws') { socket.destroy(); return; }
-    wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, url));
+    // One address cannot hold the server's memory with endless sockets.
+    const ip = ipOf(req);
+    if ((perIp.get(ip) || 0) >= (cfg.socketsPerIp || 300) && !LOCAL.test(ip)) { socket.end('HTTP/1.1 429 Too Many Requests\r\n\r\n'); return; }
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      perIp.set(ip, (perIp.get(ip) || 0) + 1);
+      ws.on('close', () => { const n = perIp.get(ip) - 1; if (n > 0) perIp.set(ip, n); else perIp.delete(ip); });
+      onConnection(ws, url).catch((e) => { log.error('[ws]', e.message); ws.terminate(); });
+    });
   });
 
   async function onConnection(ws, url) {

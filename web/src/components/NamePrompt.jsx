@@ -1,4 +1,4 @@
-// The simulator asks one thing: your name. Everything else (points, rank, chat) builds on it.
+// Asked only when something needs a name: a call, a chat message, a league.
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth.jsx';
@@ -34,7 +34,7 @@ export default function NamePrompt({ onSkip }) {
     setBusy(true); setErr('');
     try {
       const u = await guest(n);
-      toast(`Welcome, ${u.name.split(' ')[0]}. Predict an over to get on the board.`, 'ok');
+      toast(`Welcome, ${u.name.split(' ')[0]}.`, 'ok');
     } catch (x) { setErr(x.message); } finally { setBusy(false); }
   }
 
@@ -52,11 +52,11 @@ export default function NamePrompt({ onSkip }) {
               <input className="input" name="name" value={name} onChange={(e) => { setName(e.target.value); setErr(''); }} autoComplete="nickname" maxLength={40} placeholder="Chepauk Charlie" aria-invalid={!!err || undefined} aria-describedby={err ? 'namep-err' : undefined} />
               {err && <span className="err" id="namep-err"><AlertCircle size={14} aria-hidden="true" />{err}</span>}
             </label>
-            <button type="submit" className="btn btn--primary btn--block" disabled={busy}>{busy ? <Loader2 size={18} className="spin" aria-hidden="true" /> : null}Start watching</button>
+            <button type="submit" className="btn btn--primary btn--block" disabled={busy}>{busy ? <Loader2 size={18} className="spin" aria-hidden="true" /> : null}Save my name</button>
           </form>
           <div className="namep__alt">
             <button type="button" className="tbtn" onClick={() => openAuth('login')}>I have an account</button>
-            <button type="button" className="tbtn" onClick={onSkip}>Just watch</button>
+            <button type="button" className="tbtn" onClick={onSkip}>Not now</button>
           </div>
         </div>
       </div>

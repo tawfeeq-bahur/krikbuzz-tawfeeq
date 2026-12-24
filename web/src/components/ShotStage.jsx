@@ -296,8 +296,9 @@ function createWorld(el, onPick) {
   };
 }
 
-/** shots: [{ b, s }] in the order they were bowled. rows: runs per area, highest first. */
-export default function ShotStage({ shots, rows, color, zone, onZone, scope, fallback }) {
+/** shots: [{ b, s }] in the order they were bowled. rows: runs per area, highest first.
+ *  reel: { i, n } plays shot i whenever n changes (i < 0 clears the ball). bare: only the ground. */
+export default function ShotStage({ shots, rows, color, zone, onZone, scope, fallback, reel = null, bare = false }) {
   const box = useRef(null); const world = useRef(null);
   const [failed, setFailed] = useState(false);
   const [kind, setKind] = useState(0);
@@ -336,11 +337,17 @@ export default function ShotStage({ shots, rows, color, zone, onZone, scope, fal
     world.current.setShots(shots, rows, color, seen.current.scope !== scope);
     seen.current = { scope, seq: lastSeq };
     queue.current = []; setNow(-1); setTip(null);
-    if (fresh) runRef.current([shots.length - 1]); // a new shot has just been played
+    if (fresh && !reel) runRef.current([shots.length - 1]); // a new shot has just been played
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig]);
   useEffect(() => { world.current?.kind(kind); }, [kind]);
   useEffect(() => { world.current?.zone(zone); }, [zone]);
+
+  useEffect(() => {
+    if (!reel?.n || !world.current) return;
+    queue.current = [];
+    if (reel.i >= 0) runRef.current([reel.i]); else { world.current.stop(); setNow(-1); }
+  }, [reel?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (failed) return fallback;
   const cap = shots[now >= 0 ? now : shots.length - 1];
@@ -354,15 +361,15 @@ export default function ShotStage({ shots, rows, color, zone, onZone, scope, fal
         {tip && <div className="viz__tip st3__tip" style={{ left: Math.min(tip.x + 12, (box.current?.clientWidth || 400) - 190), top: Math.max(4, tip.y - 58) }}><b>{what(tip.item.b)}, {tip.item.b.batter}</b><span>{path(tip.item.s)}</span></div>}
         {!shots.length && <p className="st3__none">No scoring shots yet. The first one draws itself here.</p>}
       </div>
-      <div className="st3__bar">
+      {!bare && <div className="st3__bar">
         <div className="st3__keys" role="group" aria-label="Show shots">
           {KINDS.map((k) => <button key={k.id} type="button" aria-pressed={kind === k.id} onClick={() => setKind(kind === k.id ? 0 : k.id)}><i style={{ background: k.color }} aria-hidden="true" />{k.label}</button>)}
         </div>
         <div className="gf" role="group" aria-label="Camera">
           {VIEWS.map((x) => <button key={x.id} type="button" aria-pressed={view === x.id} onClick={() => { setView(x.id); world.current?.view(x.pos, x.far); }}>{x.label}</button>)}
         </div>
-      </div>
-      {cap && (
+      </div>}
+      {cap && !bare && (
         <div className="st3__cap">
           <p><b className={cap.b.isWicket ? 'is-w' : cap.b.runs >= 4 ? 'is-b' : ''}>{what(cap.b)}</b> {cap.b.batter} off {cap.b.bowler}, over {cap.b.label}. {path(cap.s)}.</p>
           <button type="button" className="btn btn--secondary btn--sm" onClick={() => (now >= 0 ? (queue.current = [], world.current?.stop(), setNow(-1)) : run([...lastOver]))}>{now >= 0 ? 'Stop' : 'Replay last over'}</button>

@@ -32,7 +32,7 @@ test('a fixture whose overs change starts a fresh match on the next boot', async
   await new Promise((r) => setTimeout(r, 1500));
   const before = await get(s);
   await s.close();
-  s = await startServer({ sqlitePath: file, oversPerInnings: 20 });
+  s = await startServer({ fresh: false, sqlitePath: file, oversPerInnings: 20 });
   try {
     const after = await get(s);
     assert.equal(after.oversPerInnings, 20);

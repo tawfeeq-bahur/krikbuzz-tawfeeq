@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Home as HomeIcon, BarChart3, Trophy, CalendarDays, Bell, LogOut, Settings as Gear, User, Repeat, ShieldCheck, Medal, CloudOff, LineChart, Search, ChevronRight, ListChecks, Users, Shield, Award, Flag } from 'lucide-react';
+import { Home as HomeIcon, BarChart3, Trophy, CalendarDays, Bell, LogOut, Settings as Gear, User, Repeat, ShieldCheck, Medal, CloudOff, LineChart, Search, ChevronRight, ListChecks, Users, Shield, Award, Flag, UsersRound } from 'lucide-react';
 import { useMatch } from './hooks/useMatch.js';
 import { useAuth } from './hooks/useAuth.jsx';
 import { usePrefs } from './hooks/usePrefs.jsx';
-import { useMode } from './hooks/useMode.jsx';
+import { usePushSync } from './hooks/usePush.js';
+import { useMode, isDemoId } from './hooks/useMode.jsx';
 import { useNotifications } from './hooks/useNotifications.jsx';
 import { useRealMatches } from './hooks/useRealMatches.js';
 import { useRealDetail } from './hooks/useRealDetail.js';
 import { useDemoMatches } from './hooks/useDemoMatches.js';
 import { useRoute, Link, navigate } from './router.jsx';
 import { realView, demoView, demoRow } from './lib/match.js';
+import { didCall } from './lib/calls.js';
 import { initials } from './lib/format.js';
 import AuthDialog from './components/AuthDialog.jsx';
 import NamePrompt from './components/NamePrompt.jsx';
@@ -27,6 +29,10 @@ import Profile from './pages/Profile.jsx';
 import Notifications from './pages/Notifications.jsx';
 import Settings from './pages/Settings.jsx';
 import Admin from './pages/Admin.jsx';
+import Result from './pages/Result.jsx';
+import Leagues, { League } from './pages/Leagues.jsx';
+import Reset from './pages/Reset.jsx';
+import Privacy from './pages/Privacy.jsx';
 import NotFound from './pages/NotFound.jsx';
 import Tour from './components/Tour.jsx';
 import { Standings, Players, Teams, TeamPage, Records, Results, StatsSheet } from './pages/Season.jsx';
@@ -38,6 +44,7 @@ const NAV = {
   results: { to: '/results', label: 'Results', icon: Flag },
   predict: { to: '/predict', label: 'Predict', icon: Trophy },
   fans: { to: '/leaderboard', label: 'Leaderboard', short: 'Ranks', icon: Medal },
+  leagues: { to: '/leagues', label: 'Friends leagues', icon: UsersRound },
   standings: { to: '/standings', label: 'Standings', icon: ListChecks },
   players: { to: '/players', label: 'Players', icon: Users },
   teams: { to: '/teams', label: 'Teams', icon: Shield },
@@ -45,13 +52,13 @@ const NAV = {
 };
 const SIDE = [
   ['Watch', [NAV.home, NAV.matches, NAV.results]],
-  ['Play', [NAV.predict, NAV.fans]],
+  ['Play', [NAV.predict, NAV.fans, NAV.leagues]],
   ['Stats', [NAV.standings, NAV.players, NAV.teams, NAV.records]],
 ];
 // Phones: four pages, then Stats, which opens a sheet with the season pages.
 const TABS = [NAV.home, NAV.matches, NAV.predict, NAV.fans];
 const SEASON_PATHS = ['/standings', '/players', '/teams', '/records', '/results'];
-const TITLES = { '': 'Match centre', matches: 'Matches', scorecard: 'Match centre', predict: 'Predict', ask: 'Ask Krik', leaderboard: 'Leaderboard', standings: 'Standings', players: 'Players', teams: 'Teams', records: 'Records', results: 'Results', stats: 'Statistics', profile: 'Profile', notifications: 'Notifications', settings: 'Settings', admin: 'Admin', welcome: 'Welcome' };
+const TITLES = { privacy: 'Privacy policy', '': 'Match centre', matches: 'Matches', scorecard: 'Match centre', predict: 'Predict', ask: 'Ask Krik', leaderboard: 'Leaderboard', standings: 'Standings', players: 'Players', teams: 'Teams', records: 'Records', results: 'Results', leagues: 'Friends leagues', reset: 'New password', stats: 'Statistics', profile: 'Profile', notifications: 'Notifications', settings: 'Settings', admin: 'Admin', welcome: 'Welcome' };
 const STATE_ORDER = { live: 0, upcoming: 1, result: 2 };
 
 /** Which tab is current. A match opened from the list (/matches/:id) is a scorecard. */
@@ -62,15 +69,32 @@ function currentTab(parts) {
   return `/${parts[0]}`;
 }
 
+/** Someone opened a link to a real match without an account. */
+function RealGate({ onOpen }) {
+  return (
+    <div className="page">
+      <section className="pdx lgj">
+        <h1>This is a real match</h1>
+        <p>Official scores need a free account. The match opens as soon as you sign in.</p>
+        <button type="button" className="btn btn--primary" onClick={onOpen}>Create an account or sign in</button>
+        <Link to="/" className="tbtn">Watch a simulated match instead</Link>
+      </section>
+    </div>
+  );
+}
+
 export default function App() {
   const route = useRoute();
   const toast = useToast();
   const { user, isGuest, openAuth, logout, dialog } = useAuth();
-  const [watchOnly, setWatchOnly] = useState(() => { try { return sessionStorage.getItem('kb.watchOnly') === '1'; } catch { return false; } });
-  useEffect(() => { const ask = () => { setWatchOnly(false); try { sessionStorage.removeItem('kb.watchOnly'); } catch { /* private mode */ } }; window.addEventListener('kb:askname', ask); return () => window.removeEventListener('kb:askname', ask); }, []);
-  const skipName = useCallback(() => { setWatchOnly(true); try { sessionStorage.setItem('kb.watchOnly', '1'); } catch { /* private mode */ } }, []);
+  // A name is asked for only when an action needs one.
+  const [askName, setAskName] = useState(false);
+  useEffect(() => { const ask = () => setAskName(true); window.addEventListener('kb:askname', ask); return () => window.removeEventListener('kb:askname', ask); }, []);
+  useEffect(() => { if (user) setAskName(false); }, [user]);
+  const skipName = useCallback(() => { setAskName(false); window.dispatchEvent(new Event('kb:noname')); }, []);
   const { prefs, toggleWatch } = usePrefs();
   const { mode, setMode, focusId, setFocusId, demoId, setDemoId } = useMode();
+  usePushSync(demoId);
   const notes = useNotifications();
   const [menu, setMenu] = useState(false);
   const [stats, setStats] = useState(false);
@@ -92,7 +116,7 @@ export default function App() {
   const m = useMatch(wantDemo ? demoId : null, {
     onOver: (o) => {
       setOverTick((t) => t + 1);
-      if (mode === 'demo' && o.settled && user && prefs.notify.predictions) {
+      if (mode === 'demo' && o.settled && user && didCall(o.matchId, o) && prefs.notify.predictions) {
         notes.add({ mode: 'demo', type: 'prediction', title: 'Prediction results are in', body: `Over ${o.over + 1} went for ${o.runs} runs (${o.bucket}).`, to: '/predict', key: `over-${o.matchId}-${o.cycle}-${o.innings}-${o.over}` });
         toast(`Over ${o.over + 1} went for ${o.runs}. Your points are in.`, 'info');
       }
@@ -102,8 +126,8 @@ export default function App() {
   const demo = useMemo(() => demoView(m), [m]);
   const demoList = useDemoMatches(mode === 'demo');
   const demoViews = useMemo(() => demoList.map(demoRow), [demoList]);
-  const openDemo = useCallback((id, to) => { setDemoId(id); try { sessionStorage.setItem('kb.picked', '1'); } catch { /* private mode */ } navigate(to || '/'); }, [setDemoId]);
-  // Push alerts link to /?match=<id>; a saved match that no longer exists falls back to the first.
+  const openDemo = useCallback((id, to) => { setDemoId(id); try { sessionStorage.setItem('kb.picked', '1'); } catch { /* private mode */ } navigate(to || `/matches/${id}`); }, [setDemoId]);
+  // Older alerts link to /?match=<id>; a saved match that no longer exists falls back to the first.
   const linked = route.query.get('match');
   useEffect(() => { if (linked) setDemoId(linked); }, [linked]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (demoList.length && !demoList.some((x) => x.id === demoId)) setDemoId('demo'); }, [demoList, demoId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -113,7 +137,13 @@ export default function App() {
   const real = useRealMatches();
   const views = useMemo(() => (real.data?.matches || []).map((x) => realView(x))
     .sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || (a.state === 'result' ? Date.parse(b.startsAt || 0) - Date.parse(a.startsAt || 0) : Date.parse(a.startsAt || 0) - Date.parse(b.startsAt || 0))), [real.data]);
-  const routeId = (p[0] === 'scorecard' || p[0] === 'matches') && p[1] ? decodeURIComponent(p[1]) : null;
+  const pathId = (p[0] === 'scorecard' || p[0] === 'matches') && p[1] ? decodeURIComponent(p[1]) : null;
+  const routeId = pathId && !isDemoId(pathId) ? pathId : null;
+  // A link to one match opens that match, whichever data source it needs.
+  useEffect(() => {
+    if (!pathId) return;
+    if (isDemoId(pathId)) { if (mode !== 'demo') setMode('demo'); if (demoId !== pathId) setDemoId(pathId); } else if (mode === 'demo') pick('live');
+  }, [pathId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (routeId && routeId !== focusId) setFocusId(routeId); }, [routeId]); // eslint-disable-line react-hooks/exhaustive-deps
   const autoFocus = views.find((x) => x.state === 'live' && x.teams.some((t) => prefs.follow.some((f) => f.toLowerCase() === t.name.toLowerCase()))) || views.find((x) => x.state === 'live' && x.target) || views.find((x) => x.state === 'live') || views.find((x) => x.state === 'upcoming') || views[0];
   const focusRow = views.find((x) => x.id === (routeId || focusId)) || (routeId ? null : autoFocus);
@@ -123,7 +153,7 @@ export default function App() {
     return row ? realView(row, detail.data?.scorecard || null) : null;
   }, [real.data, routeId, focusRow?.id, detail.data]);
   const v = mode === 'demo' ? demo : liveV;
-  const openMatch = useCallback((id, to) => { setFocusId(id); try { sessionStorage.setItem('kb.picked', '1'); } catch { /* private mode */ } navigate(to || '/'); }, [setFocusId]);
+  const openMatch = useCallback((id, to) => { setFocusId(id); try { sessionStorage.setItem('kb.picked', '1'); } catch { /* private mode */ } navigate(to || `/matches/${encodeURIComponent(id)}`); }, [setFocusId]);
   // Real matches start on the match list. The simulator starts on Home, under the featured carousel.
   const picked = () => { try { return sessionStorage.getItem('kb.picked') === '1'; } catch { return true; } };
   useEffect(() => {
@@ -170,20 +200,20 @@ export default function App() {
     const N = prefs.notify;
     if (b.isWicket && N.wickets) {
       setAnnounce(`Wicket. ${b.dismissed} is out. ${score}`);
-      if (recent) notes.add({ mode: 'demo', type: 'wicket', title: `Wicket: ${b.dismissed}`, body: `${b.bowler} takes the wicket. ${score}`, to: '/', key: `${b.matchId}-b${b.seq}` });
+      if (recent) notes.add({ mode: 'demo', type: 'wicket', title: `Wicket: ${b.dismissed}`, body: `${b.bowler} takes the wicket. ${score}`, to: `/matches/${b.matchId}`, key: `${b.matchId}-b${b.seq}` });
     } else if ((b.isSix || b.isFour) && N.boundaries) {
       setAnnounce(`${b.isSix ? 'Six' : 'Four'} by ${b.batter}. ${score}`);
-      if (recent) notes.add({ mode: 'demo', type: b.isSix ? 'six' : 'four', title: `${b.isSix ? 'Six' : 'Four'}: ${b.batter}`, body: `Off ${b.bowler}. ${score}`, to: '/', key: `${b.matchId}-b${b.seq}` });
+      if (recent) notes.add({ mode: 'demo', type: b.isSix ? 'six' : 'four', title: `${b.isSix ? 'Six' : 'Four'}: ${b.batter}`, body: `Off ${b.bowler}. ${score}`, to: `/matches/${b.matchId}`, key: `${b.matchId}-b${b.seq}` });
     }
     if (b.endOfOver && !b.endOfInnings && N.overs) {
       setAnnounce(`End of over ${b.over + 1}. ${score}`);
-      if (recent) notes.add({ mode: 'demo', type: 'over', title: `End of over ${b.over + 1}`, body: `${b.overRuns ?? ''} runs off the over. ${score}`, to: '/', key: `${b.matchId}-o${b.cycle}-${b.innings}-${b.over}` });
+      if (recent) notes.add({ mode: 'demo', type: 'over', title: `End of over ${b.over + 1}`, body: `${b.overRuns ?? ''} runs off the over. ${score}`, to: `/matches/${b.matchId}`, key: `${b.matchId}-o${b.cycle}-${b.innings}-${b.over}` });
     }
     if (b.endOfInnings && N.innings) {
       const title = b.endOfMatch ? 'Match result' : 'Innings break';
       const body = b.endOfMatch && b.result ? b.result : `${t.name} finish on ${b.score.runs}/${b.score.wickets} (${b.score.overs})`;
       setAnnounce(`${title}. ${body}`);
-      if (recent) notes.add({ mode: 'demo', type: 'innings', title, body, to: '/', key: `${b.matchId}-i${b.cycle}-${b.innings}` });
+      if (recent) notes.add({ mode: 'demo', type: 'innings', title, body, to: b.endOfMatch ? `/results/${b.matchId}/${b.cycle}` : `/matches/${b.matchId}`, key: `${b.matchId}-i${b.cycle}-${b.innings}` });
     }
   }, [m.lastSeq]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -198,7 +228,7 @@ export default function App() {
   }, [menu]);
   useEffect(() => { document.title = `${TITLES[p[0] || ''] || 'Krikbuzz'} | Krikbuzz Live`; }, [route.path]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const needsChoice = !mode || route.path === '/welcome' || (mode === 'live' && (!user || isGuest));
+  const needsChoice = route.path === '/welcome' || (mode === 'live' && (!user || isGuest) && !['reset', 'leagues', 'results', 'privacy'].includes(p[0]));
   const liveCount = real.data?.configured ? views.filter((x) => x.state === 'live').length : null;
 
   if (needsChoice) {
@@ -212,7 +242,8 @@ export default function App() {
 
   const ctx = { mode, v, views, m, real, demo, demoViews, detail, fresh, overTick, openMatch, openDemo, teamName, onSwitchMode: () => navigate('/welcome') };
   let page;
-  if (p.length === 0 || (p[0] === 'scorecard' && p.length <= 2) || (p[0] === 'matches' && p.length === 2)) page = <Scorecard key={v?.id || 'none'} {...ctx} />;
+  if (routeId && mode === 'demo') page = <RealGate onOpen={() => pick('live')} />;
+  else if (p.length === 0 || (p[0] === 'scorecard' && p.length <= 2) || (p[0] === 'matches' && p.length === 2)) page = <Scorecard key={v?.id || 'none'} {...ctx} />;
   else if (p[0] === 'matches' && p.length === 1) page = <Matches {...ctx} query={route.query} />;
   else if (p[0] === 'predict' && p.length === 1) page = <Predict {...ctx} />;
   else if (p[0] === 'chat' && p.length === 1) page = <ChatPage {...ctx} />;
@@ -221,9 +252,14 @@ export default function App() {
     else if (p[0] === 'standings' && p.length === 1) page = <Standings demoViews={demoViews} openDemo={(id, to) => { if (mode !== 'demo') setMode('demo'); openDemo(id, to); }} />;
     else if (p[0] === 'players' && p.length === 1) page = <Players />;
     else if (p[0] === 'teams' && p.length === 1) page = <Teams demoViews={demoViews} openDemo={(id, to) => { if (mode !== 'demo') setMode('demo'); openDemo(id, to); }} />;
-    else if (p[0] === 'teams' && p.length === 2) page = <TeamPage code={decodeURIComponent(p[1]).toUpperCase()} openDemo={(id) => { if (mode !== 'demo') setMode('demo'); openDemo(id, '/'); }} />;
+    else if (p[0] === 'teams' && p.length === 2) page = <TeamPage code={decodeURIComponent(p[1]).toUpperCase()} openDemo={(id) => { if (mode !== 'demo') setMode('demo'); openDemo(id); }} />;
     else if (p[0] === 'records' && p.length === 1) page = <Records />;
     else if (p[0] === 'results' && p.length === 1) page = <Results />;
+    else if (p[0] === 'results' && p.length === 3) page = <Result id={p[1]} cycle={p[2]} />;
+    else if (p[0] === 'leagues' && p.length === 1) page = <Leagues />;
+    else if (p[0] === 'leagues' && p.length === 2) page = <League code={p[1]} overTick={overTick} />;
+    else if (p[0] === 'reset' && p.length === 1) page = <Reset />;
+    else if (p[0] === 'privacy' && p.length === 1) page = <Privacy />;
     else if (p[0] === 'leaderboard' && p.length === 1) page = <Leaderboard overTick={overTick} mode={mode} query={route.query} demoId={demoId} m={m} views={views} openMatch={openMatch} onSwitchMode={ctx.onSwitchMode} />;
     else if (p[0] === 'profile' && p.length === 1) page = <Profile mode={mode} />;
     else if (p[0] === 'stats' && p.length === 1) page = <Stats mode={mode} />;
@@ -331,9 +367,11 @@ export default function App() {
               }, 350);
             }} />
           )}
+          {mode === 'demo' && p.length === 0 && <p className="simline">These matches are simulated, so one is always on. <button type="button" onClick={() => pick('live')}>Follow real matches</button></p>}
           {page}
           <footer className="foot">
             <span>{mode === 'demo' ? 'Simulated matches: real team names, made-up players. Logos from Wikipedia.' : 'Scores from CricketData.org. Flags from flagcdn.com.'} Ask Krik answers only from match data.</span>
+            <Link to="/privacy">Privacy policy</Link>
             <span>Krikbuzz Live</span>
           </footer>
         </main>
@@ -343,7 +381,7 @@ export default function App() {
       <Tour user={user} home={p.length === 0} />
       <nav className="tabs" aria-label="Sections">
         {TABS.map((n) => (
-          <Link key={n.to} to={n.to} className="tab" aria-current={tab === n.to ? 'page' : undefined}>
+          <Link key={n.to} to={n.to} className="tab" aria-current={tab === n.to || (n === NAV.fans && tab === '/leagues') ? 'page' : undefined}>
             <n.icon size={20} aria-hidden="true" />
             <span>{n.short || n.label}</span>
           </Link>
@@ -354,7 +392,7 @@ export default function App() {
         </button>
       </nav>
       {stats && <StatsSheet here={tab} onClose={closeStats} />}
-      {mode === 'demo' && !user && !watchOnly && !dialog && <NamePrompt onSkip={skipName} />}
+      {askName && !user && !dialog && <NamePrompt onSkip={skipName} />}
       <AuthDialog />
     </div>
   );

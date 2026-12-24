@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Play } from 'lucide-react';
 
 // The five featured simulator matches and their art. Names match the pictures; the play is simulated.
 export const HERO = [
-  { id: 'f01', img: 'bbl', a: 'Sydney Thunder', b: 'Adelaide Strikers', series: 'Big Bash League', line: 'Australian summer' },
+  { id: 'f01', img: 'bbl', a: 'Adelaide Strikers', b: 'Sydney Thunder', series: 'Big Bash League', line: 'Australian summer' },
   { id: 'f02', img: 'indsl', a: 'India', b: 'Sri Lanka', series: 'Sri Lanka tour of India', line: 'T20I series' },
   { id: 'f03', img: 'ilt20', a: 'Knight Riders', b: 'Gulf Giants', series: 'ILT20', line: 'The final' },
   { id: 'f04', img: 'ausnz', a: 'Australia', b: 'New Zealand', series: 'New Zealand tour of Australia', line: 'Trans-Tasman series' },

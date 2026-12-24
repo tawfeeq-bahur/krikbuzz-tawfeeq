@@ -78,7 +78,7 @@ export function WagonWheel({ balls, title = 'Wagon wheel' }) {
 }
 
 /** Runs in each fielding area, highest first. */
-function runsByArea(balls) {
+export function runsByArea(balls) {
   const m = new Map(ZONES.map((z) => [z.id, { z, runs: 0, fours: 0, sixes: 0 }]));
   for (const b of balls) {
     if (!legal(b) || !b.runs) continue;

@@ -15,6 +15,7 @@ services:
       REDIS_URL: redis://redis:6379
       JWT_SECRET: compose-demo-secret-change-me
       INSTANCE_ID: app1
+      TRUST_PROXY: 1
       LLM_PROVIDER: ${LLM_PROVIDER:-groq}
       LLM_API_KEY: ${LLM_API_KEY:-}
     depends_on:

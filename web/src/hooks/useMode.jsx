@@ -1,16 +1,19 @@
 // Which data the app shows: 'live' (real matches, needs an account) or 'demo' (the simulator).
-// null until the fan picks on the welcome screen. Also remembers the real match in focus.
+// Starts on the simulator, so a new visitor sees cricket straight away. Also remembers the real match in focus.
 import { createContext, useContext, useMemo, useState } from 'react';
 
+/** Simulator matches have short fixed ids; real ones come from CricketData. */
+export const isDemoId = (id) => /^(demo|[df]\d\d)$/.test(id || '');
+const linkedDemo = () => { const id = location.pathname.match(/^\/(?:matches|scorecard)\/([^/]+)/)?.[1]; return isDemoId(id) ? id : null; };
 const Ctx = createContext(null);
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* private mode */ } };
 
 export function ModeProvider({ children }) {
-  const [mode, setModeState] = useState(() => { const m = read('kb.mode'); return m === 'live' || m === 'demo' ? m : null; });
+  const [mode, setModeState] = useState(() => (read('kb.mode') === 'live' && !linkedDemo() ? 'live' : 'demo'));
   const [focusId, setFocusState] = useState(() => read('kb.focus'));
   // Which of the simulator's matches the fan is watching.
-  const [demoId, setDemoState] = useState(() => read('kb.demo') || 'demo');
+  const [demoId, setDemoState] = useState(() => linkedDemo() || read('kb.demo') || 'demo');
   const value = useMemo(() => ({
     demoId,
     setDemoId: (id) => { write('kb.demo', id); setDemoState(id || 'demo'); },

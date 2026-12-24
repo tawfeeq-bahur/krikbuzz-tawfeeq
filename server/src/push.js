@@ -3,6 +3,12 @@
 // instance (and every restart) shares the same keys.
 import * as webpush from 'web-push';
 
+// The server posts to this address later, so only browsers' own push services are accepted.
+const SERVICES = /(^|\.)(googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/;
+function realPushService(endpoint) {
+  try { const u = new URL(endpoint); return u.protocol === 'https:' && !u.port && SERVICES.test(u.hostname); } catch { return false; }
+}
+
 export async function createPush({ store, cfg, log = console }) {
   let { publicKey, privateKey } = cfg.vapid;
   if (!publicKey || !privateKey) {
@@ -18,12 +24,21 @@ export async function createPush({ store, cfg, log = console }) {
   return {
     publicKey,
     async subscribe(matchId, userId, sub) {
-      if (!sub?.endpoint || !/^https:\/\//.test(sub.endpoint)) throw new Error('invalid subscription');
+      if (!realPushService(sub?.endpoint)) throw new Error('invalid subscription');
       await store.savePush(sub.endpoint, userId ?? null, matchId, sub);
     },
     unsubscribe: (endpoint) => store.deletePush(endpoint),
-    async notify(matchId, payload) {
-      const subs = await store.pushSubscriptions(matchId);
+    /** Teams to be told about, and which moments: start, wicket, result. */
+    follow: (endpoint, teams, kinds) => store.setPushTeams(endpoint, teams, kinds),
+    /**
+     * kind: 'start' | 'wicket' | 'result'. teams: names of the two sides. A phone that follows
+     * teams hears about those teams; one that follows none gets wickets of the match it chose.
+     */
+    async notify(matchId, payload, { kind = 'wicket', teams = [] } = {}) {
+      const names = teams.map((t) => t.toLowerCase());
+      const subs = (await store.pushFor(matchId)).filter((s) => (s.teams.length
+        ? s.teams.some((t) => names.includes(t.toLowerCase())) && (!s.kinds || s.kinds.includes(kind))
+        : kind === 'wicket' && s.matchId === matchId));
       await Promise.allSettled(subs.map(async (s) => {
         try {
           await webpush.sendNotification(JSON.parse(s.data), JSON.stringify(payload), { TTL: 60, urgency: 'high' });

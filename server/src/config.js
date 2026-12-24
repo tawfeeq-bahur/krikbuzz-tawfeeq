@@ -20,6 +20,26 @@ export function loadConfig(overrides = {}) {
     // Admin bootstrap: this account is created / promoted at boot.
     adminEmail: (env.ADMIN_EMAIL || 'admin@krikbuzz.live').toLowerCase(),
     adminPassword: env.ADMIN_PASSWORD || 'admin12345',
+    // In production the admin is never created with a password published in this repo.
+    production: env.NODE_ENV === 'production' || !!env.RENDER,
+    // The site's own address, used in reset emails and link previews. Render sets it.
+    publicUrl: (env.PUBLIC_URL || env.RENDER_EXTERNAL_URL || '').replace(/\/$/, ''),
+    // Reverse proxies in front of the app that add to X-Forwarded-For. Behind Render the
+    // visitor's address comes from Cloudflare's own header instead.
+    trustProxy: num(env.TRUST_PROXY, 0),
+    behindCloudflare: bool(env.BEHIND_CLOUDFLARE, !!env.RENDER),
+    socketsPerIp: num(env.SOCKETS_PER_IP, 300),
+    // "Continue with Google": the OAuth client id. Empty hides the button.
+    googleClientId: env.GOOGLE_CLIENT_ID || '',
+    // Shown on the privacy page for people who want their data or account removed.
+    contactEmail: env.CONTACT_EMAIL || '',
+    // With a real database, the simulator's matches stay in this server's memory and only
+    // people's data is stored. Several instances (Redis) have to share them, so there they are stored.
+    simInMemory: bool(env.SIM_IN_MEMORY, !!env.DATABASE_URL && !env.REDIS_URL),
+    // Finished matches played instantly at start, so the season tables are not empty.
+    simBackfill: num(env.SIM_BACKFILL, 2),
+    // Password reset emails (brevo.com). Empty hides "Forgot password".
+    mail: { apiKey: env.BREVO_API_KEY || '', from: env.MAIL_FROM || '' },
     // Ball simulator.
     simulator: bool(env.SIMULATOR, true),
     // The headline "demo" match keeps a ball at least every 3 s. The others go at a

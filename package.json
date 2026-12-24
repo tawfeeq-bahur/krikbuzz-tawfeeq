@@ -16,6 +16,8 @@
     "build": "npm run build --workspace web",
     "start": "npm start --workspace server",
     "test": "npm test --workspace server",
+    "db:sql": "node scripts/schema-sql.mjs",
+    "db:copy": "node --no-warnings --env-file=.env.local scripts/copy-db.mjs",
     "loadtest": "node scripts/loadtest.mjs"
   }
 }

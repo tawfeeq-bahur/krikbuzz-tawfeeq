@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Send, MessagesSquare, ArrowDown } from 'lucide-react';
 import { api } from '../api.js';
 import { useAuth } from '../hooks/useAuth.jsx';
+import { useMode } from '../hooks/useMode.jsx';
 import { Empty } from './ui.jsx';
 import { timeShort } from '../lib/format.js';
 import VirtualList from './VirtualList.jsx';
@@ -10,6 +11,7 @@ const MAX = 280;
 
 export default function Chat({ matchId, messages, onSent, viewers }) {
   const { user, openAuth } = useAuth();
+  const { mode } = useMode();
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
@@ -18,6 +20,8 @@ export default function Chat({ matchId, messages, onSent, viewers }) {
   const listRef = useRef(null);
   const stick = useRef(true);
   const seen = useRef(messages.length);
+  // The simulator only needs a name. Real matches need an account.
+  const join = () => (mode === 'demo' ? window.dispatchEvent(new Event('kb:askname')) : openAuth('signup'));
 
   useEffect(() => {
     const el = listRef.current;
@@ -39,7 +43,7 @@ export default function Chat({ matchId, messages, onSent, viewers }) {
     e.preventDefault();
     const t = text.trim();
     if (!t || sending) return;
-    if (!user) { openAuth('signup'); return; }
+    if (!user) { join(); return; }
     setSending(true);
     setError('');
     try {
@@ -96,7 +100,7 @@ export default function Chat({ matchId, messages, onSent, viewers }) {
           <button className="sendbtn" type="submit" disabled={!text.trim() || sending || cooldown > 0} aria-label="Send message"><Send size={18} aria-hidden="true" /></button>
         </form>
       ) : (
-        <div className="composer composer--out"><span>Sign in to send a message.</span><button type="button" className="btn btn--primary btn--sm" onClick={() => openAuth('signup')}>Sign in to chat</button></div>
+        <div className="composer composer--out"><span>{mode === 'demo' ? 'Add your name to send a message.' : 'Sign in to send a message.'}</span><button type="button" className="btn btn--primary btn--sm" onClick={join}>{mode === 'demo' ? 'Add your name' : 'Sign in to chat'}</button></div>
       )}
       <div className="composer__foot" id="chat-help">
         {error ? <span className="err" role="alert">{error}</span>

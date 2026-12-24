@@ -17,9 +17,12 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: Ping the live server
+        # To ping another address: Repository -> Settings -> Secrets and variables -> Actions -> Variables -> SITE_URL
+        env:
+          SITE_URL: ${{ vars.SITE_URL || 'https://krikbuzz-tawfeeq.onrender.com' }}
         run: |
           for i in 1 2 3; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 https://krikbuzz-m311.onrender.com/api/health) || true
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "${SITE_URL%/}/api/health") || true
             echo "attempt $i: HTTP $code"
             [ "$code" = "200" ] && exit 0
             sleep 20
