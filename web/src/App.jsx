@@ -28,6 +28,7 @@ import Notifications from './pages/Notifications.jsx';
 import Settings from './pages/Settings.jsx';
 import Admin from './pages/Admin.jsx';
 import NotFound from './pages/NotFound.jsx';
+import Tour from './components/Tour.jsx';
 import { Standings, Players, Teams, TeamPage, Records, Results, StatsSheet } from './pages/Season.jsx';
 import Hero from './components/Hero.jsx';
 
@@ -339,6 +340,7 @@ export default function App() {
       </div>
 
       <AskFab v={v} page={p[0] || 'home'} mode={mode} button={false} />
+      <Tour user={user} home={p.length === 0} />
       <nav className="tabs" aria-label="Sections">
         {TABS.map((n) => (
           <Link key={n.to} to={n.to} className="tab" aria-current={tab === n.to ? 'page' : undefined}>

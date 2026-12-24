@@ -111,6 +111,15 @@ export default function Settings({ mode, onSwitchMode }) {
         </div>
       </Section>
 
+      <Section title="Help">
+        <div className="group">
+          <button type="button" className="row" onClick={() => window.dispatchEvent(new Event('kb:tour'))}>
+            <span className="row__main"><span className="row__title">Replay the intro tour</span><span className="row__meta">A one-minute walk through every part of Krikbuzz</span></span>
+            <span className="row__end"><ChevronRight size={18} aria-hidden="true" /></span>
+          </button>
+        </div>
+      </Section>
+
       <Section title="About">
         <div className="card stack" style={{ gap: 'var(--s-3)' }}>
           <p className="muted">Real matches use official scores from CricketData.org, refreshed every few minutes and shared by every fan.</p>
