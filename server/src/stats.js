@@ -139,7 +139,7 @@ export function buildStats({ fixtures, teams, results }) {
     bat: { ...p.bat, avg: p.bat.outs ? Math.round((p.bat.runs * 100) / p.bat.outs) / 100 : null, sr: p.bat.balls ? Math.round((p.bat.runs * 10000) / p.bat.balls) / 100 : 0 },
     bowl: { ...p.bowl, overs: overs(p.bowl.balls), econ: rate(p.bowl.runs, p.bowl.balls), avg: p.bowl.wickets ? Math.round((p.bowl.runs * 100) / p.bowl.wickets) / 100 : null },
   }));
-  const recent = [...results].sort((x, y) => y.ts - x.ts).slice(0, 30).map((r) => ({
+  const recent = [...results].sort((x, y) => y.ts - x.ts).slice(0, 120).map((r) => ({
     matchId: r.matchId, cycle: r.cycle, league: r.league, venue: r.venue, ts: r.ts, result: r.result, winner: r.winner,
     innings: r.innings.map((i) => ({ team: i.batting, runs: i.runs, wickets: i.wickets, overs: overs(i.legalBalls) })),
   }));

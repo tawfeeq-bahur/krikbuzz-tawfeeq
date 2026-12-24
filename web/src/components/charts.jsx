@@ -549,9 +549,6 @@ export function InningsSides({ inn, batTeam, bowlTeam, batColor, bowlColor, limi
 
 /** Run rate after each over for every innings, plus the rate the chasing side needs. */
 export function RateRace({ innings, maxOvers, target, colors = SERIES }) {
-  const [ref, W] = useSize();
-  const [tip, setTip] = useState(null);
-  const n = Math.max(maxOvers || 5, ...innings.map((i) => i.overRuns?.length || 0));
   const lines = innings.map((inn, k) => {
     let cum = 0;
     // An unfinished last over counts by the balls bowled in it, so 25 off 1.3 overs reads 16.67.
@@ -563,37 +560,79 @@ export function RateRace({ innings, maxOvers, target, colors = SERIES }) {
       return { o, v: b ? (cum * 6) / b : 0, cum, b };
     }) };
   }).filter((l) => l.pts.length);
-  const chase = target && innings.length > 1 && maxOvers ? lines.find((l) => l.k === innings.length - 1) : null;
-  const req = chase ? [{ o: -1, v: target / maxOvers }, ...chase.pts.filter((p) => p.b < maxOvers * 6).map((p) => ({ o: p.o, v: Math.max(0, ((target - p.cum) * 6) / (maxOvers * 6 - p.b)) }))] : [];
-  const H = 200; const pad = { l: 28, r: 12, t: 14, b: 24 };
+  // CricketData.org sends no over-by-over runs, so real matches have nothing to draw here.
+  if (!lines.length) return null;
+  return <RateChart lines={lines} last={innings.length - 1} maxOvers={maxOvers} target={target} colors={colors} />;
+}
+
+function RateChart({ lines, last, maxOvers, target, colors }) {
+  const [ref, W, boxH] = useSize();
+  const [at, setAt] = useState(null);
+  const chase = target && last > 0 && maxOvers ? lines.find((l) => l.k === last) : null;
+  const main = chase || lines[lines.length - 1];
+  const end = main.pts[main.pts.length - 1];
+  const bowled = Math.max(...lines.map((l) => l.pts.length));
+  // The first innings zooms to the overs bowled so far; a chase shows the full distance.
+  const n = chase ? Math.max(maxOvers, bowled) : Math.min(Math.max(maxOvers || 0, bowled), Math.max(6, bowled + 1));
+  const needs = chase ? chase.pts.filter((p) => p.b < maxOvers * 6).map((p) => ({ o: p.o, b: p.b, v: Math.max(0, ((target - p.cum) * 6) / (maxOvers * 6 - p.b)) })) : [];
+  const req = chase ? [{ o: -1, b: 0, v: target / maxOvers }, ...needs] : [];
+  const lastReq = req[req.length - 1];
+  const running = !!(chase && main.inn.current && lastReq.o === end.o);
+  const gap = running ? lastReq.v - end.v : null;
+
+  const H = Math.max(210, boxH); const pad = { l: 26, r: 82, t: 12, b: 26 };
   const iw = Math.max(0, W - pad.l - pad.r); const ih = H - pad.t - pad.b;
-  const max = niceMax(Math.max(8, ...lines.flatMap((l) => l.pts.map((p) => p.v)), ...req.map((p) => p.v)), 4);
-  const X = (o) => pad.l + ((o + 1) / n) * iw; const Y = (v) => pad.t + ih - (Math.min(v, max) / max) * ih;
-  const path = (pts) => pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.o)},${Y(p.v)}`).join('');
-  const lastReq = req[req.length - 1]; const lastCh = chase?.pts[chase.pts.length - 1];
-  const gap = chase && lastReq && lastCh ? lastReq.v - lastCh.v : null;
+  const vals = [...lines.flatMap((l) => l.pts.map((p) => p.v)), ...req.map((p) => p.v)];
+  // A hopeless chase can need 40 an over. The scale stops at 24 so the other lines stay readable.
+  const lo = Math.max(0, Math.floor((Math.min(...vals) - 1) / 2) * 2);
+  const hi = Math.max(lo + 6, Math.min(24, Math.ceil((Math.max(...vals) + 0.5) / 2) * 2));
+  const step = hi - lo > 12 ? 4 : 2;
+  const ticks = Array.from({ length: Math.floor((hi - lo) / step) + 1 }, (_, i) => lo + i * step);
+  const X = (balls) => pad.l + (balls / 6 / n) * iw;
+  const Y = (v) => pad.t + ih - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * ih;
+  const path = (pts) => pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.b).toFixed(1)},${Y(p.v).toFixed(1)}`).join('');
+  const every = n > 20 ? 10 : n > 10 ? 5 : 1;
+  const overs = Array.from({ length: n }, (_, o) => o + 1).filter((o) => o === 1 || o % every === 0);
+
+  // Names sit at the line ends instead of in a legend; close ones are pushed apart.
+  const tags = lines.map((l) => { const p = l.pts[l.pts.length - 1]; return { key: l.inn.key, x: X(p.b), y: Y(p.v), name: l.inn.short, v: p.v }; });
+  if (chase && req.length) tags.push({ key: 'req', x: X(lastReq.b), y: Y(lastReq.v), name: running ? 'Need' : 'Needed', v: running ? lastReq.v : null });
+  tags.sort((p, q) => p.y - q.y);
+  tags.forEach((t, i) => { tags.slice(0, i).forEach((u) => { if (Math.abs(u.x - t.x) < 84 && t.y - u.y < 17) t.y = u.y + 17; }); });
+  const spill = Math.max(0, ...tags.map((t) => t.y - (pad.t + ih - 4)));
+  if (spill) tags.forEach((t) => { t.y -= spill; });
+
+  const who = main.inn.short;
+  const title = running
+    ? Math.abs(gap) < 0.05 ? `${who} are level with the required rate` : `${who} are ${Math.abs(gap).toFixed(2)} an over ${gap > 0 ? 'behind' : 'ahead of'} the required rate`
+    : chase ? 'Run rate through the match' : `${who} ${main.inn.current ? 'are scoring' : 'scored'} ${end.v.toFixed(2)} an over`;
+  const both = chase ? main.pts.filter((p) => needs.some((r) => r.o === p.o)) : [];
+  const tip = at === null ? null : {
+    x: Math.min(W - 160, Math.max(0, X((at + 1) * 6) + 12)), y: 0, title: `After over ${at + 1}`,
+    rows: [...lines.filter((l) => l.pts[at]).map((l) => ({ label: l.inn.short, color: colors[l.k], value: l.pts[at].v.toFixed(2) })),
+      ...needs.filter((p) => p.o === at).map((p) => ({ label: 'Needed', color: AXIS, value: p.v.toFixed(2) }))],
+  };
   return (
-    <VizCard title="Run rate against required rate" sub={chase ? 'Runs per over, after each over' : 'Runs per over, after each over. The required rate appears in the chase.'}
-      legend={<Legend items={[...lines.map((l) => ({ label: l.inn.short, color: colors[l.k] })), ...(chase ? [{ label: 'Required', color: AXIS }] : [])]} />}
-      table={<table className="sr-only"><caption>Run rate by over</caption><thead><tr><th>Over</th>{lines.map((l) => <th key={l.inn.key}>{l.inn.short}</th>)}{chase && <th>Required</th>}</tr></thead><tbody>{Array.from({ length: n }, (_, o) => <tr key={o}><td>{o + 1}</td>{lines.map((l) => <td key={l.inn.key}>{l.pts[o] ? l.pts[o].v.toFixed(2) : '-'}</td>)}{chase && <td>{req.find((p) => p.o === o)?.v.toFixed(2) ?? '-'}</td>}</tr>)}</tbody></table>}>
-      <div className="viz__plot" ref={ref} onPointerLeave={() => setTip(null)}>
+    <figure className="viz viz--rate">
+      <figcaption className="viz__head"><div><h3>{title}</h3><p>{chase ? `Run rate after each over. The dashed line is the rate ${who} needed.` : 'Run rate after each over'}</p></div></figcaption>
+      <div className="viz__plot" ref={ref} onPointerLeave={() => setAt(null)}>
         {W > 0 && (
           <svg width={W} height={H} aria-hidden="true">
-            {[0, max / 2, max].map((t) => <g key={t}><line x1={pad.l} x2={W - pad.r} y1={Y(t)} y2={Y(t)} stroke={t ? GRID : 'rgba(17, 26, 44, 0.24)'} /><text x={pad.l - 8} y={Y(t) + 4} textAnchor="end" className="viz__axis">{t}</text></g>)}
-            {Array.from({ length: n }, (_, o) => <text key={o} x={X(o)} y={H - 6} textAnchor="middle" className="viz__axis">{o + 1}</text>)}
-            {req.length > 1 && <path d={path(req)} fill="none" stroke={AXIS} strokeWidth={2} strokeDasharray="5 4" />}
-            {lines.map((l) => <path key={l.inn.key} d={path(l.pts)} fill="none" stroke={colors[l.k]} strokeWidth={2} />)}
-            {lines.map((l) => { const p = l.pts[l.pts.length - 1]; return <circle key={l.inn.key} cx={X(p.o)} cy={Y(p.v)} r={4.5} fill={colors[l.k]} stroke={SURFACE} strokeWidth={2} />; })}
-            {gap !== null && gap > 0.05 && <text x={Math.min(X(lastCh.o), W - pad.r)} y={Math.max(12, Y(Math.max(lastReq.v, lastCh.v)) - 10)} textAnchor="end" className="viz__note">{`${chase.inn.short} ${gap.toFixed(2)} an over behind`}</text>}
-            {Array.from({ length: n }, (_, o) => (
-              <rect key={o} x={pad.l + (o / n) * iw} y={pad.t} width={iw / n} height={ih} fill="transparent"
-                onPointerEnter={() => setTip({ x: Math.min(W - 160, Math.max(0, X(o) - 80)), y: 0, title: `After over ${o + 1}`, rows: [...lines.map((l) => ({ label: l.inn.short, color: colors[l.k], value: l.pts[o] ? l.pts[o].v.toFixed(2) : '-' })), ...(chase ? [{ label: 'Required', color: AXIS, value: req.find((p) => p.o === o)?.v.toFixed(2) ?? '-' }] : [])] })} />
-            ))}
+            {ticks.map((t) => <g key={t}><line x1={pad.l} x2={pad.l + iw} y1={Y(t)} y2={Y(t)} stroke="#E8ECF1" /><text x={0} y={Y(t) + 4} className="viz__axis">{t}</text></g>)}
+            {overs.map((o) => <text key={o} x={X(o * 6)} y={H - 4} textAnchor="middle" className="viz__axis">{o === 1 ? 'Over 1' : o}</text>)}
+            {both.length > 1 && <path d={`${path(both)}${[...needs].reverse().map((p) => `L${X(p.b).toFixed(1)},${Y(p.v).toFixed(1)}`).join('')}Z`} fill={colors[main.k]} opacity={0.1} />}
+            {req.length > 1 && <path d={path(req)} fill="none" stroke="#43506A" strokeWidth={2} strokeDasharray="2 5" strokeLinecap="round" />}
+            {lines.map((l) => <path key={l.inn.key} d={path(l.pts)} fill="none" stroke={colors[l.k]} strokeWidth={l === main ? 3 : 2} opacity={l === main ? 1 : 0.55} strokeLinejoin="round" strokeLinecap="round" />)}
+            {at !== null && tip.rows.length > 0 && <line x1={X((at + 1) * 6)} x2={X((at + 1) * 6)} y1={pad.t} y2={pad.t + ih} stroke="#B9C2CF" />}
+            {lines.map((l) => { const p = l.pts[at !== null && l.pts[at] ? at : l.pts.length - 1]; return <circle key={l.inn.key} cx={X(p.b)} cy={Y(p.v)} r={l === main ? 6 : 5} fill={colors[l.k]} stroke="#fff" strokeWidth={2} />; })}
+            {tags.map((t) => <text key={t.key} x={t.x + 11} y={t.y + 5} className="viz__tag">{t.name}{t.v !== null && <tspan dx={5}>{t.v.toFixed(2)}</tspan>}</text>)}
+            {Array.from({ length: n }, (_, o) => <rect key={o} x={X(o * 6 + 3)} y={pad.t} width={iw / n} height={ih} fill="transparent" onPointerEnter={() => setAt(o)} />)}
           </svg>
         )}
-        <Tip tip={tip} />
+        <Tip tip={tip?.rows.length ? tip : null} />
       </div>
-    </VizCard>
+      <table className="sr-only"><caption>Run rate by over</caption><thead><tr><th>Over</th>{lines.map((l) => <th key={l.inn.key}>{l.inn.short}</th>)}{chase && <th>Needed</th>}</tr></thead><tbody>{Array.from({ length: bowled }, (_, o) => <tr key={o}><td>{o + 1}</td>{lines.map((l) => <td key={l.inn.key}>{l.pts[o] ? l.pts[o].v.toFixed(2) : '-'}</td>)}{chase && <td>{needs.find((p) => p.o === o)?.v.toFixed(2) ?? '-'}</td>}</tr>)}</tbody></table>
+    </figure>
   );
 }
 

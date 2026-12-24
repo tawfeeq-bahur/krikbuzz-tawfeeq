@@ -157,7 +157,7 @@ export function createMatchService({ store, pubsub, cfg, ai, push, log = console
       const c = templateCommentary(ball);
       await store.setCommentary(m.meta.id, ball.seq, c, 'template');
       if (ball.endOfInnings) await summariseInnings(m, ball);
-    if (ball.endOfMatch) await recordResult(m, ball.cycle).catch((e) => log.error('[results]', e.message));
+      if (ball.endOfMatch) await recordResult(m, ball.cycle).catch((e) => log.error('[results]', e.message));
     }
   }
 
@@ -244,6 +244,7 @@ export function createMatchService({ store, pubsub, cfg, ai, push, log = console
   // Everything slow happens here, after the ball is already on the wire.
   async function afterBall(m, ball) {
     ai.commentator.enqueue(ball);
+    if (ball.endOfMatch) await recordResult(m, ball.cycle).catch((e) => log.error('[results]', e.message));
     if (ball.endOfOver || ball.endOfInnings) await settleOver(m, ball);
     if (ball.endOfInnings) await summariseInnings(m, ball);
     sampleChat(m, ball).catch((e) => log.error('[sample chat]', e.message));

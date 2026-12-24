@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Target, CheckCircle2, CircleDot, XCircle, Clock, LogIn, Hourglass } from 'lucide-react';
+import { CheckCircle2, CircleDot, XCircle, Hourglass, Target } from 'lucide-react';
 import { api } from '../api.js';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { nextOverFrom } from '../hooks/useMatch.js';
 import { Link } from '../router.jsx';
-import { PageHeader, Section, TextLink, Avatar, Empty, Stats, TeamLogo, useToast } from '../components/ui.jsx';
-import { MatchSwitch } from '../components/match.jsx';
-import { ago } from '../lib/format.js';
+import { PageHeader, TextLink, Avatar, Empty, TeamLogo, Slot, useToast } from '../components/ui.jsx';
+import { MatchSwitch, scoreOf } from '../components/match.jsx';
+import { teamColors } from '../lib/teamColor.js';
+import { ago, fmtDate, plural } from '../lib/format.js';
 
-const BUCKETS = [{ id: '0-5', label: 'Quiet over' }, { id: '6-10', label: 'Steady' }, { id: '11+', label: 'Big over' }];
+// Highest range first, so the grid reads like a chart: big overs on top.
+const BUCKETS = [{ id: '11+', label: 'Big over' }, { id: '6-10', label: 'Steady' }, { id: '0-5', label: 'Quiet over' }];
 const keyOf = (p) => `${p.cycle}-${p.innings}-${p.over}`;
+const bucketOf = (runs) => (runs <= 5 ? '0-5' : runs <= 10 ? '6-10' : '11+');
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+const avg = (a) => (a.length ? (sum(a) / a.length).toFixed(1) : '-');
 
 function useSecondsLeft(intervalMs, lastTs, ballsLeft) {
   const [now, setNow] = useState(Date.now());
@@ -26,46 +31,172 @@ function Result({ status, points }) {
   return <span className="res res--no"><XCircle size={14} aria-hidden="true" />{status === 'lost' ? 'Wrong' : 'Missed'}</span>;
 }
 
-/** How fans split, as horizontal bars inside one card. */
-function Split({ rows, total }) {
+function Sheet({ title, end, children, className = '' }) {
   return (
-    <Section title="How fans called it" action={<span className="sec__note" style={{ margin: 0 }}>{total.toLocaleString()} fan{total === 1 ? '' : 's'}</span>}>
-      <div className="card split">
-        {rows.map((r) => {
-          const pct = total ? Math.round((r.n / total) * 100) : 0;
-          return (
-            <div key={r.id} className="split__row">
-              <b>{r.id}</b>
-              <span className="bar" role="img" aria-label={`${r.id}: ${pct} percent`}><span style={{ width: `${pct}%` }} /></span>
-              <span className="num">{pct}%</span>
-            </div>
-          );
-        })}
-      </div>
-    </Section>
+    <section className={`pdx ${className}`}>
+      <header><h2>{title}</h2>{end}</header>
+      {children}
+    </section>
   );
 }
 
-function Board({ rows, user, to, unit = 'pts' }) {
+function Toggle2({ value, onChange, options, label }) {
   return (
-    <Section title="Leaderboard" action={<TextLink to={to}>See all</TextLink>}>
-      <div className="group">
-        {rows.length ? rows.slice(0, 5).map((r) => (
-          <div key={r.userId} className={`row ${user && Number(user.id) === r.userId ? 'is-me' : ''}`}>
-            <span className={`rank ${r.rank <= 3 ? 'rank--top' : ''}`}>{r.rank}</span>
-            <Avatar name={r.name} />
-            <span className="row__main"><span className="row__title">{r.name}{user && Number(user.id) === r.userId ? ' (you)' : ''}</span></span>
-            <span className="row__end num">{r.points.toLocaleString()} {unit}</span>
-          </div>
-        )) : <Empty small title="No scores yet">Make a call to get on the board.</Empty>}
-      </div>
-    </Section>
+    <div className="gf" role="group" aria-label={label}>
+      {options.map(([id, text]) => <button key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)}>{text}</button>)}
+    </div>
   );
+}
+
+function BoardRows({ rows, user, note }) {
+  if (!rows) return <p className="pdx__none">Loading the table</p>;
+  if (!rows.length) return <p className="pdx__none">No scores yet. The first right call goes top.</p>;
+  return (
+    <ol className="pdb">
+      {rows.slice(0, 8).map((r) => {
+        const me = user && Number(user.id) === r.userId;
+        return (
+          <li key={r.userId} className={me ? 'is-me' : ''}>
+            <span className="num">{r.rank}</span>
+            <Avatar name={r.name} />
+            <span className="pdb__n"><b>{r.name}{me ? ' (you)' : ''}{r.sample && <span className="tag-sample" title="A sample fan the simulator plays as">Sample</span>}</b><small>{note(r)}</small></span>
+            <strong className="num">{r.points.toLocaleString()}</strong>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Points({ rows }) {
+  return <dl className="pdp">{rows.map(([n, t]) => <div key={t}><dt className="num">{n}</dt><dd>{t}</dd></div>)}</dl>;
+}
+
+function MyNumbers({ items }) {
+  return <dl className="pdm">{items.map(([k, val]) => <div key={k}><dt>{k}</dt><dd className="num">{val}</dd></div>)}</dl>;
 }
 
 /* ------------------------- demo: runs in the next over ------------------------- */
-function DemoPredict({ m, v, overTick }) {
-  const { user, openAuth } = useAuth();
+
+/** Every over so far, dropped into its range. The last column is the over to call. */
+function OverGrid({ overs, target, crosses, calls, chosen, locked, counts, total, onPick, limit, before }) {
+  const done = overs.filter((o) => !o.now);
+  const openAt = crosses ? overs.length : target.over;
+  const lastCol = crosses ? overs.length + 1 : limit;
+  // A 50-over innings shows a 20-over stretch around the open one.
+  const width = Math.min(lastCol, 21);
+  const left = Math.min(Math.max(0, openAt - 14), lastCol - width);
+  const cols = Array.from({ length: width }, (_, i) => left + i);
+  const from = Math.max(0, openAt - 5);
+  const hide = (i) => (i < from || i > from + 6 ? 'is-far' : ''); // phones show seven overs
+  return (
+    <div className="pdg" style={{ '--n': width }}>
+      {BUCKETS.map((b) => {
+        const hits = done.filter((o) => bucketOf(o.runs) === b.id).length;
+        const n = counts?.[b.id] || 0;
+        const on = chosen === b.id;
+        return (
+          <div key={b.id} className={`pdg__row ${on ? 'is-on' : ''}`}>
+            <div className="pdg__cells" aria-hidden="true">
+              {cols.map((i) => {
+                const ghost = before && !overs[i] && before.runs[i] !== undefined && bucketOf(before.runs[i]) === b.id ? before.runs[i] : '';
+                if (i === openAt) return <span key={i} className={`pdg__open ${on ? 'is-on' : ''}`} title={ghost !== '' ? `${before.team}: ${ghost} in this over` : undefined}>{on ? '' : ghost}</span>;
+                const o = overs[i];
+                const here = o && bucketOf(o.runs) === b.id;
+                const called = o && calls[o.over] === b.id;
+                return <span key={i} className={`${hide(i)} ${here ? (o.now ? 'is-now' : 'is-hit') : ''} ${called ? 'is-call' : ''} ${ghost !== '' ? 'is-ghost' : ''}`} title={ghost !== '' ? `${before.team}, over ${i + 1}: ${ghost} runs` : here ? `Over ${o.over + 1}: ${o.runs} runs${o.now ? ' so far' : ''}` : undefined}>{here ? o.runs : ghost}</span>;
+              })}
+            </div>
+            <button type="button" className="pdg__pick" aria-pressed={on} disabled={locked} onClick={() => onPick(b.id)}>
+              <b className="num">{b.id}</b>
+              <span>{b.label}<small>{done.length ? `${hits} of ${plural(done.length, 'over')} so far` : 'No overs yet'}</small></span>
+              <em className="num">{total ? `${Math.round((n / total) * 100)}%` : ''}</em>
+            </button>
+          </div>
+        );
+      })}
+      <div className="pdg__row pdg__axis" aria-hidden="true">
+        <div className="pdg__cells">{cols.map((i) => <span key={i} className={i === openAt ? 'is-open' : hide(i)}>{i === openAt ? (crosses ? 'Next' : target.over + 1) : i + 1}</span>)}</div>
+        <p>{total ? `% of ${plural(total, 'fan call')}` : 'No fan calls yet'}{before ? `. Grey: ${before.team}'s overs` : ''}</p>
+      </div>
+      <p className="sr-only">Runs in each over so far: {overs.map((o) => `over ${o.over + 1}, ${o.runs}${o.now ? ' so far' : ''}`).join('; ') || 'none yet'}.</p>
+    </div>
+  );
+}
+
+function RunningOver({ v, now, call }) {
+  const balls = v?.thisOver || [];
+  const need = call && now ? (bucketOf(now.runs) === call.bucket ? `You called ${call.bucket}, and it's there now` : `You called ${call.bucket}. It's at ${now.runs}`) : null;
+  return (
+    <div className="pdo">
+      <div className="pdo__balls">{balls.map((b) => <Slot key={b.seq} ball={b} />)}{!balls.length && <span className="pdx__none">Waiting for the first ball</span>}</div>
+      <p><b className="num">{now ? now.runs : sum(balls.map((b) => b.totalRuns || 0))}</b> {now ? 'runs so far' : 'runs off it'}{need && <span>{need}</span>}</p>
+    </div>
+  );
+}
+
+function AtCrease({ v }) {
+  const sr = (b) => (b.balls ? Math.round((b.runs / b.balls) * 100) : 0);
+  if (!v?.batters?.length) return <p className="pdx__none">New batters come in when the next innings starts.</p>;
+  return (
+    <table className="pdt">
+      <thead><tr><th scope="col">Batter</th><th scope="col">Runs</th><th scope="col">Balls</th><th scope="col">Strike rate</th></tr></thead>
+      <tbody>{v.batters.map((b) => <tr key={b.name}><th scope="row">{b.name}{b.striker && <small>On strike</small>}</th><td className="num">{b.runs}</td><td className="num">{b.balls}</td><td className="num">{sr(b)}</td></tr>)}</tbody>
+      {v.bowler && (
+        <>
+          <thead><tr><th scope="col">Bowler</th><th scope="col">Wickets</th><th scope="col">Runs</th><th scope="col">Overs</th></tr></thead>
+          <tbody><tr><th scope="row">{v.bowler.name}</th><td className="num">{v.bowler.wickets}</td><td className="num">{v.bowler.runs}</td><td className="num">{v.bowler.overs}</td></tr></tbody>
+        </>
+      )}
+    </table>
+  );
+}
+
+/** Average runs an over in each part of the innings, both sides, finished overs only. */
+function Phases({ v, live, over }) {
+  const n = live.oversPerInnings;
+  const a = Math.round(n * 0.3); const b = Math.round(n * 0.75);
+  const parts = [['First', 0, a], ['Middle', a, b], ['Last', b, n]].filter(([, x, y]) => y > x);
+  const sets = v.teams.map((t) => {
+    const inn = live.innings.find((i) => i.battingTeam === t.code);
+    if (!inn) return [];
+    return (inn.overRuns || []).slice(0, inn.complete ? undefined : Math.floor(inn.legalBalls / 6)).map((x) => x ?? 0);
+  });
+  return (
+    <table className="pdt pdt--ph">
+      <thead><tr><th scope="col">Runs an over</th>{v.teams.map((t) => <th key={t.code} scope="col"><TeamLogo team={t} size={22} />{t.short}</th>)}</tr></thead>
+      <tbody>
+        {parts.map(([name, x, y]) => (
+          <tr key={name} className={over !== null && over >= x && over < y ? 'is-now' : ''}><th scope="row">{name} {y - x}<small>Overs {x + 1} to {y}</small></th>{sets.map((r, i) => <td key={v.teams[i].code} className="num">{avg(r.slice(x, y))}</td>)}</tr>
+        ))}
+        <tr><th scope="row">Best over</th>{sets.map((r, i) => <td key={v.teams[i].code} className="num">{r.length ? Math.max(...r) : '-'}</td>)}</tr>
+      </tbody>
+    </table>
+  );
+}
+
+function OtherMatches({ rows, onOpen }) {
+  if (!rows.length) return null;
+  return (
+    <Sheet title={rows[0].kind === 'demo' ? 'Call another match' : 'More matches to pick'} end={<TextLink to="/matches">All matches</TextLink>}>
+      <ul className="pdo2">
+        {rows.map((x) => (
+          <li key={x.id}>
+            <button type="button" onClick={() => onOpen(x.id, '/predict')}>
+              {x.teams.map((t, i) => (
+                <span key={t.short} className={x.batIdx === i ? 'is-bat' : ''}><TeamLogo team={t} size={26} /><b>{t.short}</b><em className="num">{t.score ? scoreOf(t.score) : ''}</em></span>
+              ))}
+              <small>{x.kind === 'demo' ? `Over ${Math.min(Math.floor(x.balls / 6) + 1, x.limitBalls / 6)} of ${x.limitBalls / 6}` : x.state === 'live' ? 'In play, 5 points' : `${x.startsAt ? `${fmtDate(x.startsAt)}, ` : ''}10 points`}</small>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Sheet>
+  );
+}
+
+function DemoPredict({ m, v, overTick, demoViews = [], openDemo }) {
+  const { user } = useAuth();
   const toast = useToast();
   const id = m.match?.id || 'demo';
   const target = useMemo(() => nextOverFrom(m.live), [m.live]);
@@ -74,6 +205,8 @@ function DemoPredict({ m, v, overTick }) {
   const [counts, setCounts] = useState(null);
   const [pick, setPick] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [scope, setScope] = useState('match');
+  const [matchBoard, setMatchBoard] = useState(null);
   const tKey = target ? keyOf(target) : '';
 
   const loadMine = useCallback(async () => {
@@ -82,85 +215,98 @@ function DemoPredict({ m, v, overTick }) {
     try { setStats(await api(`/me/stats?match=${id}`)); } catch { /* keep last */ }
   }, [user, id]);
   useEffect(() => { loadMine(); }, [loadMine, overTick]);
+  useEffect(() => { api(`/matches/${id}/leaderboard?scope=match&limit=8`).then((r) => setMatchBoard(r.leaderboard)).catch(() => setMatchBoard((x) => x || [])); }, [id, overTick, m.live?.cycle]);
   useEffect(() => { setPick(null); setCounts(null); if (!target) return; api(`/matches/${id}/predictions/open`).then((r) => { if (keyOf(r) === tKey) setCounts(r.counts); }).catch(() => {}); }, [tKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (m.poll?.counts && target && keyOf(m.poll) === tKey) setCounts(m.poll.counts); }, [m.poll, tKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const existing = mine.predictions.find((p) => target && keyOf(p) === tKey);
-  const total = counts ? Object.values(counts).reduce((a, b) => a + b, 0) : 0;
-  const cur = m.live?.innings[m.live.current - 1];
-  const inOver = cur ? cur.legalBalls % 6 : 0;
-  const ballsLeft = target && cur && target.innings === cur.number ? (inOver === 0 && cur.legalBalls > 0 ? 0 : 6 - inOver) : null;
-  const secs = useSecondsLeft(m.match?.ballIntervalMs, m.balls[m.balls.length - 1]?.ts, ballsLeft);
-  const batName = target && cur ? (target.innings === cur.number ? v?.teams[v.batIdx]?.name : v?.teams.find((t) => t.code === cur.bowlingTeam)?.name) : null;
+  const total = counts ? sum(Object.values(counts)) : 0;
+  const live = m.live;
+  const cur = live?.innings[live.current - 1];
+  const finished = live?.status === 'complete';
+  // The over being bowled: it has runs on the card but fewer than six legal balls.
+  const at = cur ? Math.floor(cur.legalBalls / 6) : 0;
+  const started = cur && !cur.complete && !finished && cur.overRuns[at] !== undefined && cur.overRuns[at] !== null;
+  const overs = cur ? cur.overRuns.slice(0, started ? at + 1 : cur.overRuns.length).map((runs, over) => ({ over, runs: runs ?? 0, now: !!started && over === at })) : [];
+  const now = overs.find((o) => o.now) || null;
+  const crosses = !!target && !!cur && (target.cycle !== live.cycle || target.innings !== cur.number);
+  // It locks on the first ball of the over: the balls left in this one, plus that ball.
+  const ballsLeft = target && cur && !crosses ? (started ? 6 - (cur.legalBalls % 6) : 0) + 1 : null;
+  const secs = useSecondsLeft(m.paused ? null : m.match?.ballIntervalMs, m.balls[m.balls.length - 1]?.ts, ballsLeft);
+  const batName = !target || !cur || target.cycle !== live.cycle ? null : target.innings === cur.number ? v?.teams[v.batIdx]?.name : v?.teams.find((t) => t.code === cur.bowlingTeam)?.name;
+  const calls = Object.fromEntries(mine.predictions.filter((p) => cur && p.cycle === live.cycle && p.innings === cur.number).map((p) => [p.over, p.bucket]));
+  const first = live?.innings[0];
+  const before = cur?.number === 2 && !crosses && first ? { team: first.battingTeam, runs: first.overRuns.map((x) => x ?? 0) } : null;
+  const runningCall = now ? mine.predictions.find((p) => p.cycle === live.cycle && p.innings === cur.number && p.over === now.over) : null;
+  const colors = v ? teamColors(v.teams) : ['#1F55D6', '#C8102E'];
+  const others = demoViews.filter((x) => x.id !== id && x.state === 'live').slice(0, 6);
 
   async function submit() {
-    if (!user) { openAuth('signup'); return; }
+    if (!user) { window.dispatchEvent(new Event('kb:askname')); return; }
     if (!pick || existing || !target) return;
     setBusy(true);
     try {
       const r = await api(`/matches/${id}/predictions`, { method: 'POST', body: { innings: target.innings, over: target.over, bucket: pick } });
       setCounts(r.counts);
       toast(`Locked in ${pick} for over ${target.over + 1}`, 'ok');
-      loadMine();
     } catch (e) {
       toast(e.status === 423 ? 'That over has started. Try the next one.' : e.message, e.status === 409 ? 'warn' : 'err');
-      loadMine();
-    } finally { setBusy(false); }
+    } finally { setBusy(false); loadMine(); }
   }
   const chosen = existing?.bucket || pick;
-  const points = stats?.points ?? mine.me?.points ?? 0;
-  const rank = stats?.rank ?? mine.me?.rank;
+  const when = !target ? '' : target.cycle !== live.cycle ? 'over 1 of the next match' : crosses ? 'over 1 of the second innings' : `over ${target.over + 1}`;
 
   return (
-    <div className="cols">
-      <div>
-      {target ? (
-        <section className="card stack" style={{ gap: 'var(--s-4)' }} aria-labelledby="q">
-          <div className="qhead">
-            <span>Over {target.over + 1}{target.innings === 2 ? ', 2nd innings' : ''}</span>
-            {secs !== null && !existing && <span className="num"><Clock size={13} aria-hidden="true" /> closes in {secs} s</span>}
+    <div className="pd" style={{ '--tc': colors[v?.batIdx >= 0 ? v.batIdx : 0] }}>
+      <section className="pdx pdx--call" aria-labelledby="q">
+        {v && (
+          <div className="pdh">
+            {v.teams.map((t, i) => <span key={t.code} className={v.batIdx === i ? 'is-bat' : ''}><TeamLogo team={t} size={32} /><b>{t.short}</b><em className="num">{t.score ? scoreOf(t.score) : 'Yet to bat'}</em>{t.score && <small className="num">{t.score.overs} ov</small>}</span>)}
+            <p>{v.line}</p>
+            <TextLink to="/matches">Change match</TextLink>
           </div>
-          <h2 id="q" className="qtitle">How many runs will {batName || 'the batting side'} score?</h2>
-          <div className="buckets" role="group" aria-label="Runs in the over">
-            {BUCKETS.map((b) => (
-              <button key={b.id} type="button" className="bucket" aria-pressed={chosen === b.id} disabled={!!existing} onClick={() => setPick(b.id)}>
-                {chosen === b.id && <span className="bucket__tick"><Check size={12} aria-hidden="true" /></span>}
-                <b className="num">{b.id}</b><small>{b.label}</small>
-              </button>
-            ))}
-          </div>
-          {existing
-            ? <p className="qhint qhint--ok"><CheckCircle2 size={16} aria-hidden="true" />Locked in. Points land when the over ends.</p>
-            : user
-              ? <button type="button" className="btn btn--primary btn--block" disabled={!pick || busy} onClick={submit}>{busy ? 'Locking in…' : pick ? `Lock in ${pick}` : 'Choose a range'}</button>
-              : <button type="button" className="btn btn--primary btn--block" onClick={() => openAuth('signup')}><LogIn size={18} aria-hidden="true" />Sign in to predict</button>}
-          <p className="ptsline">10 points for the right range, 3 if you're one range off</p>
-        </section>
-      ) : (
-        <div className="group"><Empty icon={Hourglass} title="Next match starts soon">The simulator restarts with a fresh match in a few seconds. Predictions open for its first over.</Empty></div>
-      )}
+        )}
+        {target ? (
+          <>
+            <div className="pdq">
+              <h2 id="q">How many runs will {batName || 'the batting side'} score in {when}?</h2>
+              <p>{existing ? 'Your call is in' : secs === 0 ? 'Closing now' : secs !== null ? <><b className="num">{secs}</b> seconds left</> : 'Closes on the first ball'}</p>
+            </div>
+            <OverGrid overs={overs} target={target} crosses={crosses} calls={calls} chosen={chosen} locked={!!existing} counts={counts} total={total} onPick={setPick} limit={live.oversPerInnings} before={before} />
+            <div className="pdc">
+              {existing
+                ? <p className="pdc__ok"><CheckCircle2 size={20} aria-hidden="true" />You called {existing.bucket}. Points land when the over ends.</p>
+                : <button type="button" className="btn btn--primary" disabled={!pick || busy} onClick={submit}>{busy ? 'Locking in' : !pick ? 'Choose a range' : user ? `Lock in ${pick}` : `Add your name to lock in ${pick}`}</button>}
+              <Points rows={[['10', 'Right range'], ['3', 'One range off'], ['0', 'Two off']]} />
+            </div>
+          </>
+        ) : <Empty icon={Hourglass} title="Next match starts soon">Calls open for its first over in a few seconds.</Empty>}
+      </section>
 
-      {target && <Split total={total} rows={BUCKETS.map((b) => ({ id: b.id, n: counts?.[b.id] || 0 }))} />}
+      <div className="pd__cols">
+        <div>
+          <Sheet title={now ? `Over ${now.over + 1}, being bowled` : 'Last over'}><RunningOver v={v} now={now} call={runningCall} /></Sheet>
+          <Sheet title="At the crease"><AtCrease v={v} /></Sheet>
+          {v && live && <Sheet title="Scoring by phase"><Phases v={v} live={live} over={crosses || !target ? null : target.over} /></Sheet>}
+        </div>
+        <div>
+          <Sheet title="Your calls" end={user && mine.predictions.length ? <TextLink to="/profile">See all</TextLink> : null}>
+            {user && <MyNumbers items={[['Points', stats?.points ?? 0], ['Rank', stats?.rank ? stats.rank : '-'], ['On target', `${stats?.exact ?? 0} of ${stats?.settled ?? 0}`], ['Streak', stats?.streak ?? 0]]} />}
+            {mine.predictions.length ? (
+              <ul className="pdl">
+                {mine.predictions.slice(0, 5).map((p) => (
+                  <li key={keyOf(p)}><span><b>Over {p.over + 1}: {p.bucket}</b><small>{p.status === 'void' ? 'The innings ended first' : p.actualRuns !== null && p.actualRuns !== undefined ? `It went for ${p.actualRuns}` : 'Not finished yet'}</small></span><Result status={p.status} points={p.points} /><strong className="num">{p.status === 'scored' ? `+${p.points}` : ''}</strong></li>
+                ))}
+              </ul>
+            ) : <p className="pdx__none">{user ? 'Pick a range above. Each call shows here with what the over went for.' : 'Pick a range above and add your name. No email needed.'}</p>}
+          </Sheet>
+          <Sheet title="Leaderboard" end={<Toggle2 label="Leaderboard for" value={scope} onChange={setScope} options={[['match', 'This match'], ['season', 'Season']]} />}>
+            <BoardRows rows={scope === 'match' ? matchBoard : m.leaderboard || []} user={user} note={(r) => `${r.exact} right from ${plural(r.predictions, 'call')}`} />
+            <TextLink to="/leaderboard">Full leaderboard</TextLink>
+          </Sheet>
+        </div>
       </div>
-      <div className="rail">
-
-      {user && <Stats items={[{ label: 'Points', value: points }, { label: 'Rank', value: rank ? `#${rank}` : '-' }, { label: 'Accuracy', value: `${stats?.accuracy ?? 0}%` }]} />}
-
-      {user && (
-        <Section title="Your recent calls" action={mine.predictions.length ? <TextLink to="/profile">See all</TextLink> : null}>
-          <div className="group">
-            {mine.predictions.length ? mine.predictions.slice(0, 5).map((p) => (
-              <div key={keyOf(p)} className="row">
-                <span className="row__main"><span className="row__title">Over {p.over + 1}: you said {p.bucket}</span><span className="row__meta">{p.actualRuns !== null && p.actualRuns !== undefined ? `It went for ${p.actualRuns}` : 'Over still to finish'}</span></span>
-                <span className="row__end"><Result status={p.status} points={p.points} />{p.status === 'scored' && p.points > 0 && <b className="num" style={{ marginLeft: 8 }}>+{p.points}</b>}</span>
-              </div>
-            )) : <Empty small title="No calls yet">Your predictions show here.</Empty>}
-          </div>
-        </Section>
-      )}
-
-      <Board rows={m.leaderboard || []} user={user} to="/leaderboard" />
-      </div>
+      <OtherMatches rows={others} onOpen={openDemo} />
     </div>
   );
 }
@@ -195,7 +341,7 @@ function LivePredict({ v, views, openMatch }) {
     } catch (e) { toast(e.message, 'err'); } finally { setBusy(false); }
   }
 
-  const more = views.filter((x) => x.state !== 'result' && x.id !== v?.id).slice(0, 5);
+  const more = views.filter((x) => x.state !== 'result' && x.id !== v?.id).slice(0, 6);
   if (!v) return <div className="group"><Empty icon={Target} title="Choose a match to pick a winner" action={<Link to="/matches" className="btn btn--primary">Browse matches</Link>} /></div>;
   const mine = picks?.mine;
   const chosen = sel || mine?.team;
@@ -203,80 +349,63 @@ function LivePredict({ v, views, openMatch }) {
   const closed = v.state === 'result';
   const settled = me ? me.settled : 0;
   const rank = user ? board.find((r) => r.userId === Number(user.id))?.rank : null;
+  const short = (name) => v.teams.find((t) => t.name === name)?.short || name;
+  const colors = teamColors(v.teams);
+  const share = v.teams.map((t) => (total ? Math.round(((picks?.counts || []).find((c) => c.team === t.name)?.n || 0) / total * 100) : 0));
 
   return (
-    <div className="cols">
-      <div>
-      <section className="card stack" style={{ gap: 'var(--s-4)' }} aria-labelledby="q">
-        <div className="qhead"><span>{closed ? 'Match over' : v.state === 'live' ? 'In play: 5 points' : 'Before the start: 10 points'}</span></div>
-        <h2 id="q" className="qtitle">{closed ? (picks?.winner ? `${picks.winner} won` : v.status || 'Match over') : 'Who will win?'}</h2>
-        <div className="buckets buckets--2" role="group" aria-label="Pick the winner">
-          {v.teams.map((t) => (
-            <button key={t.name} type="button" className={`bucket ${picks?.winner === t.name ? 'is-winner' : ''}`} aria-pressed={chosen === t.name} disabled={closed} onClick={() => setSel(t.name)}>
-              {chosen === t.name && <span className="bucket__tick"><Check size={12} aria-hidden="true" /></span>}
-              <TeamLogo team={t} size={36} /><b>{t.short}</b><small>{t.name}</small>
+    <div className="pd">
+      <section className="pdx pdx--call" aria-labelledby="q">
+        <div className="pdq">
+          <h2 id="q">{closed ? (picks?.winner ? `${picks.winner} won` : v.status || 'Match over') : 'Who will win?'}</h2>
+          <p>{closed ? 'Picks are closed' : v.state === 'live' ? 'In play' : v.startsAt ? `Starts ${fmtDate(v.startsAt)}` : 'Not started'}</p>
+        </div>
+        <div className="pdw" role="group" aria-label="Pick the winner">
+          {v.teams.map((t, i) => (
+            <button key={t.name} type="button" className={picks?.winner === t.name ? 'is-winner' : ''} style={{ '--tc': colors[i] }} aria-pressed={chosen === t.name} disabled={closed} onClick={() => setSel(t.name)}>
+              <TeamLogo team={t} size={56} />
+              <span><b>{t.name}</b><small className="num">{t.score ? `${scoreOf(t.score)}${t.score.overs ? ` in ${t.score.overs} overs` : ''}` : 'Yet to bat'}</small></span>
+              <em className="num">{total ? `${share[i]}%` : ''}</em>
             </button>
           ))}
         </div>
-        {mine && !sel && (
-          <p className={`qhint ${mine.status === 'won' ? 'qhint--ok' : ''}`}>
-            {mine.status === 'won' ? <><CheckCircle2 size={16} aria-hidden="true" />You picked {mine.team}: +{mine.points} points</>
-              : mine.status === 'lost' ? <>You picked {mine.team}. No points this time.</>
-                : mine.status === 'void' ? <>No result, so your pick is void.</>
-                  : <><Clock size={16} aria-hidden="true" />You picked {mine.team}. Waiting for the result.</>}
-          </p>
-        )}
-        {!closed && (user
-          ? <button type="button" className="btn btn--primary btn--block" disabled={!sel || busy || sel === mine?.team} onClick={submit}>{busy ? 'Saving…' : sel ? (mine ? `Change pick to ${v.teams.find((t) => t.name === sel)?.short}` : `Pick ${v.teams.find((t) => t.name === sel)?.short}`) : mine ? 'Tap a team to change your pick' : 'Choose a team'}</button>
-          : <button type="button" className="btn btn--primary btn--block" onClick={() => openAuth('signup')}><LogIn size={18} aria-hidden="true" />Sign in to pick</button>)}
-        <p className="ptsline">You can change your pick until the match ends</p>
+        {total > 0 && <div className="pdw__bar" role="img" aria-label={v.teams.map((t, i) => `${t.short} ${share[i]}%`).join(', ')}>{v.teams.map((t, i) => <i key={t.name} style={{ flexGrow: share[i], background: colors[i] }} />)}</div>}
+        <p className="pdx__none">{total ? `% is how ${plural(total, 'fan')} picked it` : closed ? 'Nobody picked this match.' : 'No picks yet. Yours would be the first.'}</p>
+        {mine && !sel && <p className="pdc__ok">{mine.status === 'won' ? <><CheckCircle2 size={20} aria-hidden="true" />You picked {short(mine.team)}: +{mine.points} points</> : mine.status === 'lost' ? `You picked ${short(mine.team)}. No points this time.` : mine.status === 'void' ? 'No result, so your pick is void.' : `You picked ${short(mine.team)}. You can change it until the match ends.`}</p>}
+        <div className="pdc">
+          {!closed && <button type="button" className="btn btn--primary" disabled={!!user && (!sel || busy || sel === mine?.team)} onClick={submit}>{!user ? 'Sign in to pick' : busy ? 'Saving' : sel && sel !== mine?.team ? (mine ? `Change to ${short(sel)}` : `Pick ${short(sel)}`) : mine ? 'Choose the other team to change' : 'Choose a team'}</button>}
+          <Points rows={[['10', 'Right, picked before the start'], ['5', 'Right, picked in play'], ['0', 'Wrong or no result']]} />
+        </div>
       </section>
 
-      <Split total={total} rows={(picks?.counts || v.teams.map((t) => ({ team: t.name, n: 0 }))).map((c) => ({ id: v.teams.find((x) => x.name === c.team)?.short || c.team, n: c.n }))} />
-      {more.length > 0 && (
-        <Section title="More matches to pick">
-          <div className="group">
-            {more.map((x) => (
-              <button key={x.id} type="button" className="row" onClick={() => openMatch(x.id, '/predict')}>
-                <TeamLogo team={x.teams[0]} size={24} />
-                <span className="row__main"><span className="row__title">{x.teams[0].short} v {x.teams[1].short}</span><span className="row__meta">{x.state === 'live' ? 'In play, 5 points' : 'Upcoming, 10 points'}</span></span>
-                <TeamLogo team={x.teams[1]} size={24} />
-              </button>
-            ))}
-          </div>
-        </Section>
-      )}
+      <OtherMatches rows={more} onOpen={openMatch} />
 
-      </div>
-      <div className="rail">
-
-      {user && me && <Stats items={[{ label: 'Points', value: me.points }, { label: 'Rank', value: rank ? `#${rank}` : '-' }, { label: 'Accuracy', value: `${settled ? Math.round((me.won / settled) * 100) : 0}%` }]} />}
-
-      {user && me?.picks?.length > 0 && (
-        <Section title="Your recent picks">
-          <div className="group">
-            {me.picks.slice(0, 5).map((p) => (
-              <div key={p.matchId} className="row">
-                <span className="row__main"><span className="row__title">{p.team}</span><span className="row__meta">{p.match}, {ago(p.at)}</span></span>
-                <span className="row__end"><Result status={p.status} points={p.points} />{p.points ? <b className="num" style={{ marginLeft: 8 }}>+{p.points}</b> : null}</span>
-              </div>
-            ))}
-          </div>
-        </Section>
-      )}
-
-      <Board rows={board} user={user} to="/leaderboard?board=picks" />
+      <div className="pd__cols">
+        <div>
+          <Sheet title="Your picks" end={user && me?.picks?.length > 5 ? <TextLink to="/profile">See all</TextLink> : null}>
+            {user && me && <MyNumbers items={[['Points', me.points], ['Rank', rank || '-'], ['Right', `${me.won} of ${settled}`]]} />}
+            {me?.picks?.length ? (
+              <ul className="pdl">{me.picks.slice(0, 5).map((p) => <li key={p.matchId}><span><b>{p.team}</b><small>{p.match}, {ago(p.at)}</small></span><Result status={p.status} points={p.points} /><strong className="num">{p.points ? `+${p.points}` : ''}</strong></li>)}</ul>
+            ) : <p className="pdx__none">Your picks and their results show here.</p>}
+          </Sheet>
+        </div>
+        <div>
+          <Sheet title="Leaderboard" end={<TextLink to="/leaderboard?board=picks">See all</TextLink>}>
+            <BoardRows rows={board} user={user} note={(r) => `${r.won} right from ${plural(r.picks, 'pick')}`} />
+          </Sheet>
+        </div>
       </div>
     </div>
   );
 }
 
-export default function Predict({ mode, v, views, m, overTick, openMatch }) {
+export default function Predict({ mode, v, views, m, overTick, openMatch, demoViews, openDemo }) {
   return (
     <div className="page">
       <PageHeader title="Predict" sub={mode === 'demo' ? 'Call the runs in each over' : 'Pick the winner of each match'} />
-      <MatchSwitch v={v} to="/matches" />
-      {mode === 'demo' ? <DemoPredict key={m.match?.id} m={m} v={v} overTick={overTick} /> : <LivePredict v={v} views={views} openMatch={openMatch} />}
+      {mode === 'demo'
+        ? <DemoPredict key={m.match?.id} m={m} v={v} overTick={overTick} demoViews={demoViews} openDemo={openDemo} />
+        : <><MatchSwitch v={v} to="/matches" /><LivePredict v={v} views={views} openMatch={openMatch} /></>}
     </div>
   );
 }

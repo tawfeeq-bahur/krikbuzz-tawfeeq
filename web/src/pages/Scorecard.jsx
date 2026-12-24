@@ -74,17 +74,20 @@ function OversList({ innings, seriesBy, cols, active, setInn }) {
   const idx = innings.indexOf(active);
   const series = seriesBy[idx] || [];
   const overs = oversOf(series);
+  const most = Math.max(12, ...overs.map((o) => o.runs));
   return (
     <>
       {innings.length > 1 && <Segmented label="Innings" value={active.key} onChange={setInn} options={innings.map((x, i) => ({ id: x.key, label: `${x.short}, ${ORD[i] || `${i + 1}th`}` }))} />}
       {overs.length ? (
-        <ol className="ovl" aria-label={`${active.team}, overs newest first`}>
+        <ol className="ovl" aria-label={`${active.team}, overs newest first`} style={{ '--tc': cols[idx] }}>
           {overs.map((o) => (
             <li key={o.over} className="ovl__r">
-              <span className="ovl__n num" style={{ '--tc': cols[idx] }}>Ov {o.over + 1}</span>
-              <span className="ovl__who">{o.balls[0]?.raw?.bowler || (o.agg ? 'Before you joined' : '')}<small>{o.balls.length ? `${o.wickets ? `${o.wickets} wicket${o.wickets > 1 ? 's' : ''}, ` : ''}${o.balls.filter((e) => e.legal).length} legal balls` : 'Ball detail not held for this over'}</small></span>
+              <span className="ovl__n num">{o.over + 1}</span>
+              <span className="ovl__who">{o.balls[0]?.raw?.bowler || (o.agg ? 'Before you joined' : '')}{(o.wickets > 0 || !o.balls.length) && <small className={o.wickets ? 'is-w' : ''}>{o.wickets ? `${o.wickets} wicket${o.wickets > 1 ? 's' : ''}` : 'Only the total is known'}</small>}</span>
               <span className="ovl__balls">{o.balls.map((e) => <Slot key={e.key} ball={e.raw} />)}</span>
-              <span className="ovl__r2 num"><b>{o.runs}</b><small>{active.short} {o.end}</small></span>
+              <span className="ovl__bar" aria-hidden="true"><i style={{ width: `${(o.runs / most) * 100}%` }} /></span>
+              <b className="ovl__runs num">{o.runs}</b>
+              <span className="ovl__end num">{active.short} {o.end}</span>
             </li>
           ))}
         </ol>
@@ -340,7 +343,7 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName }) {
             : view === 'commentary' && feed ? <section className="panel panel--flush">{feed}</section>
               : view === 'chat' ? <Chat matchId={v.chatId} messages={mode === 'demo' ? m.chat : room.messages} onSent={room.reload} viewers={mode === 'demo' ? m.viewers : null} />
               : view === '3d' && mode === 'demo' ? <Suspense fallback={<div className="g3d g3d--off"><p>Loading the ground</p></div>}><Ground3D balls={cycle} teams={teamMap} /></Suspense>
-              : view === 'ground' && mode === 'demo' ? <GroundTab balls={cycle} innings={innings} />
+              : view === 'ground' && mode === 'demo' ? <GroundTab balls={cycle} innings={innings} cols={innCols} />
               : view === 'charts' ? charts
                 : view === 'info' ? infoTab : liveTab}
       </div>

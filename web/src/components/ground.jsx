@@ -1,8 +1,11 @@
 // Ground charts drawn from lib/shots.js: where each shot went and where each ball pitched.
 // Simulated, like the 3D view, and labelled that way.
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { shotFor, landing, ZONES, LENGTHS, LINES } from '../lib/shots.js';
 import { VizCard } from './charts.jsx';
+
+// Three.js loads only when the Ground tab opens.
+const ShotStage = lazy(() => import('./ShotStage.jsx'));
 
 // Read against green grass and a tan pitch: white singles, yellow twos, blue fours, orange sixes.
 const COL = { 1: '#FFFFFF', 2: '#FACC15', 3: '#FACC15', 4: '#38BDF8', 6: '#F97316', W: '#E11D48', 0: '#C3CCD8' };
@@ -74,110 +77,123 @@ export function WagonWheel({ balls, title = 'Wagon wheel' }) {
   );
 }
 
-/** Runs by fielding area, as a ranked bar list. */
-export function ZoneTable({ balls }) {
-  const rows = useMemo(() => {
-    const m = new Map(ZONES.map((z) => [z.id, { z, runs: 0, shots: 0, fours: 0, sixes: 0 }]));
-    for (const b of balls) {
-      if (!legal(b) || !b.runs) continue;
-      const s = shotFor(b); if (!s.zone) continue;
-      const r = m.get(s.zone.id); r.runs += b.runs; r.shots += 1; if (b.runs === 4) r.fours += 1; if (b.runs === 6) r.sixes += 1;
-    }
-    return [...m.values()].sort((a, b) => b.runs - a.runs);
-  }, [balls]);
-  const total = rows.reduce((s, r) => s + r.runs, 0) || 1;
-  const max = Math.max(1, ...rows.map((r) => r.runs));
+/** Runs in each fielding area, highest first. */
+function runsByArea(balls) {
+  const m = new Map(ZONES.map((z) => [z.id, { z, runs: 0, fours: 0, sixes: 0 }]));
+  for (const b of balls) {
+    if (!legal(b) || !b.runs) continue;
+    const s = shotFor(b); if (!s.zone) continue;
+    const r = m.get(s.zone.id); r.runs += b.runs; if (b.runs === 4) r.fours += 1; if (b.runs === 6) r.sixes += 1;
+  }
+  return [...m.values()].sort((a, b) => b.runs - a.runs);
+}
+const count = (n, one, many = `${one}s`) => (n ? `${n} ${n === 1 ? one : many}` : null);
+
+/** The same areas as the stands beside it. Pointing at a row lights its stand. */
+function AreaList({ rows, color, zone, onZone }) {
+  const total = rows.reduce((s, r) => s + r.runs, 0);
+  const max = Math.max(1, rows[0].runs);
   return (
-    <VizCard title="Runs by area" sub="Share of runs off the bat in each part of the field">
-      <table className="zt">
-        <thead><tr><th>Area</th><th aria-label="Share" /><th>Runs</th><th>4s</th><th>6s</th></tr></thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.z.id}>
-              <td>{r.z.name}</td>
-              <td className="zt__bar"><span><i style={{ width: `${(r.runs / max) * 100}%` }} /></span><em className="num">{Math.round((r.runs / total) * 100)}%</em></td>
-              <td className="num">{r.runs}</td><td className="num">{r.fours}</td><td className="num">{r.sixes}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </VizCard>
+    <div className="ar">
+      <h3>Runs by area</h3>
+      <ol onPointerLeave={() => onZone(null)}>
+        {rows.map((r) => (
+          <li key={r.z.id} className={zone === r.z.id ? 'is-on' : ''} onPointerEnter={() => onZone(r.z.id)}>
+            <b>{r.z.name}</b>
+            <span>{[count(r.fours, 'four'), count(r.sixes, 'six', 'sixes')].filter(Boolean).join(', ')}</span>
+            <em className="num">{total ? Math.round((r.runs / total) * 100) : 0}%</em>
+            <strong className="num">{r.runs}</strong>
+            <i style={{ transform: `scaleX(${r.runs / max})`, background: color }} aria-hidden="true" />
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
-/** Pitch map: where every ball landed, seen from behind the bowler. */
-export function PitchMap({ balls, title = 'Pitch map' }) {
+const ROWS = [...LINES].reverse(); // outside off at the top, as the bowler's end sits on the left
+const COLS = [...LENGTHS].reverse();
+const mark = (b) => (b.isWicket ? 'w' : b.runs >= 4 ? 'b' : b.runs ? 'r' : 'd');
+
+/** Pitch map on its side: bowler on the left, batter on the right. */
+export function PitchMap({ pts, cell, title }) {
   const [tip, setTip] = useState(null);
-  const pts = balls.filter(legal).map((b) => ({ b, s: shotFor(b) }));
-  const W = 270; const H = 360; const mx = W / 2; const sx = 60; // px per metre across
-  const sy = (H - 40) / 11; // 0..11 m from the batter's stumps, batter at the bottom
-  const Y = (m) => H - 20 - m * sy;
+  const W = 640; const H = 330; const top = 30; const mid = top + 150; const across = 108;
+  const X = (m) => W - 30 - m * ((W - 34) / 11);
+  // Left-handers are mirrored so the off side is always at the top.
+  const spots = pts.map(({ b, s }) => ({ b, s, m: mark(b), x: X(s.lengthM), y: mid - s.lineM * across }));
+  spots.sort((p, q) => 'drbw'.indexOf(p.m) - 'drbw'.indexOf(q.m));
   return (
-    <VizCard title={title} sub="Where each ball pitched, simulated. Batter at the bottom." legend={<Key />}>
-      <div className="pm" onPointerLeave={() => setTip(null)}>
-        <svg viewBox={`0 0 ${W} ${H}`} width="100%" aria-hidden="true">
-          <rect x={0} y={0} width={W} height={H} fill="#3F8F3A" />
-          {Array.from({ length: 9 }, (_, i) => <rect key={i} x={0} y={i * 40} width={W} height={20} fill="#378232" />)}
-          <rect x={mx - 1.52 * sx * 0.7} y={0} width={1.52 * sx * 1.4} height={H} fill="#DCC38F" />
-          {LENGTHS.map((l, i) => (
+    <figure className="viz viz--pitch">
+      <figcaption className="viz__head"><div><h3>{title}</h3><p>Where each ball landed. Bowler on the left, batter on the right.</p></div></figcaption>
+      <div className="pm2" onPointerLeave={() => setTip(null)}>
+        <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`${pts.length} balls by where they pitched. The grid beside this has the counts.`}>
+          <rect x={0} y={top} width={W} height={H - top} rx={10} fill="#E9D9B4" />
+          {COLS.map((l, i) => (
             <g key={l.id}>
-              <rect x={mx - 1.52 * sx * 0.7} y={Y(l.to)} width={1.52 * sx * 1.4} height={Y(l.from) - Y(l.to)} fill={i % 2 ? 'rgba(120,84,30,.10)' : 'transparent'} />
-              <text x={6} y={(Y(l.from) + Y(l.to)) / 2 + 4} className="pm__lab pm__lab--on">{l.name}</text>
+              {i % 2 === 0 && <rect x={X(l.to)} y={top} width={X(l.from) - X(l.to)} height={H - top} rx={i ? 0 : 10} fill="#E0CD9F" />}
+              <text x={(X(l.to) + X(l.from)) / 2} y={18} textAnchor="middle" className="pm2__len">{l.name}</text>
             </g>
           ))}
-          <line x1={mx - 50} x2={mx + 50} y1={Y(1.22)} y2={Y(1.22)} stroke="#fff" strokeWidth={2} />
-          {[-0.11, 0, 0.11].map((x) => <rect key={x} x={mx + x * sx - 1.5} y={Y(0) - 2} width={3} height={8} fill="#111a2c" />)}
-          {pts.map(({ b, s }) => {
-            const x = mx - s.lineM * sx * (s.hand === 'left' ? -1 : 1); const y = Y(s.lengthM);
-            return <circle className="g-pop" key={b.seq} cx={x} cy={y} r={b.isWicket ? 5 : 3.8} fill={b.runs || b.isWicket ? colorOf(b) : '#8A94A6'} stroke={b.runs || b.isWicket ? '#5B4316' : '#ffffff'} strokeWidth={1.2} opacity={tip && tip.b.seq !== b.seq ? 0.3 : 0.95}
-              onPointerEnter={() => setTip({ x, y, b, s })} />;
-          })}
+          <rect x={X(11)} y={mid - 0.13 * across} width={X(0) - X(11)} height={0.26 * across} fill="#fff" opacity={0.28} />
+          <line x1={X(1.22)} x2={X(1.22)} y1={top + 8} y2={H - 8} stroke="#fff" strokeWidth={3} />
+          {[-0.13, 0, 0.13].map((y) => <circle key={y} cx={X(0) + 8} cy={mid + y * across} r={4.5} fill="#111A2C" />)}
+          <text x={10} y={top + 20} className="pm2__side">Off side</text><text x={10} y={H - 10} className="pm2__side">Leg side</text>
+          {spots.map(({ b, s, m, x, y }) => (
+            <circle key={b.seq} className={`pm2__b pm2__b--${m}`} cx={x} cy={y} r={m === 'd' ? 5 : m === 'r' ? 6 : 8} opacity={cell && cell !== `${s.length}|${s.line}` ? 0.12 : 1}
+              onPointerEnter={() => setTip({ x, y, b, s })} />
+          ))}
         </svg>
         {tip && (
-          <div className="viz__tip" style={{ left: `${(tip.x / W) * 100}%`, top: `${(tip.y / H) * 100}%` }} role="status">
+          <div className="viz__tip" style={{ left: `${Math.min(68, (tip.x / W) * 100)}%`, top: `${(tip.y / H) * 100}%` }} role="status">
             <b>{tip.b.label} {tip.b.bowler}</b>
-            <span>{tip.s.lengthName}, {tip.s.lineName.toLowerCase()}<b className="num">{tip.s.speed} km/h</b></span>
+            <span>{tip.b.isWicket ? 'Wicket' : count(tip.b.runs, 'run') || 'No run'}, {tip.s.speed} km/h</span>
           </div>
         )}
       </div>
-    </VizCard>
+      <ul className="pm2__key">{[['d', 'No run'], ['r', '1 to 3'], ['b', 'Four or six'], ['w', 'Wicket']].map(([k, l]) => <li key={k}><i className={`pm2__k--${k}`} aria-hidden="true" />{l}</li>)}</ul>
+    </figure>
   );
 }
 
-/** Line and length grid: balls and runs conceded in each cell. */
-export function LengthGrid({ balls }) {
+/** Line and length grid, in the same order as the pitch map. */
+export function LengthGrid({ pts, cell, onCell }) {
   const cells = useMemo(() => {
     const m = {};
-    for (const b of balls) {
-      if (!legal(b)) continue;
-      const s = shotFor(b); const k = `${s.length}|${s.line}`;
+    for (const { b, s } of pts) {
+      const k = `${s.length}|${s.line}`;
       m[k] ||= { n: 0, runs: 0, w: 0 }; m[k].n += 1; m[k].runs += b.totalRuns ?? b.runs; if (b.isWicket) m[k].w += 1;
     }
     return m;
-  }, [balls]);
+  }, [pts]);
   const max = Math.max(1, ...Object.values(cells).map((c) => c.n));
   return (
-    <VizCard title="Line and length" sub="Balls bowled in each area, with runs and wickets">
-      <table className="lg">
-        <thead><tr><th /><th>{LINES[0].name}</th><th>{LINES[1].name}</th><th>{LINES[2].name}</th><th>{LINES[3].name}</th></tr></thead>
+    <figure className="viz viz--grid">
+      <figcaption className="viz__head"><div><h3>Line and length</h3><p>Balls in each spot. Point at one to find it on the pitch.</p></div></figcaption>
+      <table className="lg2" onPointerLeave={() => onCell(null)}>
+        <thead><tr><td />{COLS.map((l) => <th key={l.id} scope="col">{l.name}</th>)}</tr></thead>
         <tbody>
-          {[...LENGTHS].reverse().map((l) => (
-            <tr key={l.id}>
-              <th scope="row">{l.name}</th>
-              {LINES.map((ln) => {
-                const c = cells[`${l.id}|${ln.id}`];
-                return <td key={ln.id} style={{ '--a': c ? 0.08 + (c.n / max) * 0.6 : 0 }}><b className="num">{c?.n || 0}</b>{c ? <small>{c.runs} r{c.w ? `, ${c.w} w` : ''}</small> : null}</td>;
+          {ROWS.map((ln) => (
+            <tr key={ln.id}>
+              <th scope="row">{ln.name}</th>
+              {COLS.map((l) => {
+                const k = `${l.id}|${ln.id}`; const c = cells[k]; const f = c ? c.n / max : 0;
+                return (
+                  <td key={l.id} className={`${f > 0.55 ? 'is-dark' : ''} ${cell === k ? 'is-on' : ''}`} style={{ '--f': `${Math.round(f * 88 + (c ? 8 : 0))}%` }} onPointerEnter={() => onCell(c ? k : null)}>
+                    {c ? <><b className="num">{c.n}</b><small className="num">{c.runs} run{c.runs === 1 ? '' : 's'}</small>{c.w > 0 && <em className="num">{c.w} wkt{c.w > 1 ? 's' : ''}</em>}</> : <span className="sr-only">None</span>}
+                  </td>
+                );
               })}
             </tr>
           ))}
         </tbody>
       </table>
-    </VizCard>
+    </figure>
   );
 }
 
-/** Filters by innings and batter or bowler, then the four ground charts. */
-export function GroundTab({ balls, innings }) {
+/** Filters by innings and batter or bowler, the 3D ground with its areas, then where the balls pitched. */
+export function GroundTab({ balls, innings, cols = [] }) {
   const inns = [...new Set(balls.map((b) => b.innings))];
   const [inn, setInn] = useState(null);
   const curInn = inn ?? inns[inns.length - 1] ?? 1;
@@ -186,26 +202,43 @@ export function GroundTab({ balls, innings }) {
   const bowlers = [...new Set(mine.map((b) => b.bowler))];
   const [who, setWho] = useState('all');
   const [bw, setBw] = useState('all');
-  const batBalls = who === 'all' ? mine : mine.filter((b) => b.batter === who);
-  const bowlBalls = bw === 'all' ? mine : mine.filter((b) => b.bowler === bw);
+  const last = mine[mine.length - 1]?.seq;
+  const color = cols[curInn - 1] || '#1F55D6';
+  const [zone, setZone] = useState(null);
+  const [cell, setCell] = useState(null);
+  const { shots, rows } = useMemo(() => {
+    const bat = who === 'all' ? mine : mine.filter((b) => b.batter === who);
+    return { shots: bat.filter((b) => legal(b) && (b.runs > 0 || b.wicketKind === 'caught')).map((b) => ({ b, s: shotFor(b) })).filter((x) => x.s.angle !== null), rows: runsByArea(bat) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [curInn, who, last, mine.length]);
+  const pts = useMemo(() => (bw === 'all' ? mine : mine.filter((b) => b.bowler === bw)).filter(legal).map((b) => ({ b, s: shotFor(b) })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [curInn, bw, last, mine.length]);
   const name = (n) => innings[n - 1]?.short || `Innings ${n}`;
   return (
     <div className="gtab">
       <div className="gtab__bar">
-        <Filters label="Innings" value={curInn} onChange={setInn} options={inns.map((n) => ({ id: n, label: `${name(n)} batting` }))} />
+        <Filters label="Innings" value={curInn} onChange={(n) => { setInn(n); setWho('all'); setBw('all'); }} options={inns.map((n) => ({ id: n, label: `${name(n)} batting` }))} />
         <label className="gsel">Batter
           <select value={who} onChange={(e) => setWho(e.target.value)}><option value="all">All batters</option>{batters.map((b) => <option key={b}>{b}</option>)}</select>
         </label>
         <label className="gsel">Bowler
           <select value={bw} onChange={(e) => setBw(e.target.value)}><option value="all">All bowlers</option>{bowlers.map((b) => <option key={b}>{b}</option>)}</select>
         </label>
-        <span className="gtab__note">Simulated from each ball's result. {mine.length} balls.</span>
+        <span className="gtab__note">Ball paths are simulated from each result. Left-handers are mirrored.</span>
       </div>
+      <section className="gst" aria-label="Where the runs came from">
+        <div className="gst__main">
+          <header><h3>{who === 'all' ? `Where ${name(curInn)} scored` : `Where ${who} scored`}</h3><p>The higher the stand, the more runs went that way. Drag to turn the ground.</p></header>
+          <Suspense fallback={<div className="st3__stage st3__wait"><p>Loading the ground</p></div>}>
+            <ShotStage shots={shots} rows={rows} color={color} zone={zone} onZone={setZone} scope={`${curInn}|${who}`} fallback={<WagonWheel balls={shots.map((x) => x.b)} />} />
+          </Suspense>
+        </div>
+        <AreaList rows={rows} color={color} zone={zone} onZone={setZone} />
+      </section>
       <div className="vizgrid vizgrid--2">
-        <WagonWheel balls={batBalls} title={who === 'all' ? 'Wagon wheel' : `Wagon wheel, ${who}`} />
-        <ZoneTable balls={batBalls} />
-        <PitchMap balls={bowlBalls} title={bw === 'all' ? 'Pitch map' : `Pitch map, ${bw}`} />
-        <LengthGrid balls={bowlBalls} />
+        <PitchMap pts={pts} cell={cell} title={bw === 'all' ? 'Pitch map' : `Pitch map, ${bw}`} />
+        <LengthGrid pts={pts} cell={cell} onCell={setCell} />
       </div>
     </div>
   );

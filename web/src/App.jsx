@@ -28,7 +28,7 @@ import Notifications from './pages/Notifications.jsx';
 import Settings from './pages/Settings.jsx';
 import Admin from './pages/Admin.jsx';
 import NotFound from './pages/NotFound.jsx';
-import { Standings, Players, Teams, TeamPage, Records, Results } from './pages/Season.jsx';
+import { Standings, Players, Teams, TeamPage, Records, Results, StatsSheet } from './pages/Season.jsx';
 import Hero from './components/Hero.jsx';
 
 const NAV = {
@@ -37,7 +37,7 @@ const NAV = {
   results: { to: '/results', label: 'Results', icon: Flag },
   predict: { to: '/predict', label: 'Predict', icon: Trophy },
   fans: { to: '/leaderboard', label: 'Leaderboard', short: 'Ranks', icon: Medal },
-  standings: { to: '/standings', label: 'Standings', short: 'Season', icon: ListChecks },
+  standings: { to: '/standings', label: 'Standings', icon: ListChecks },
   players: { to: '/players', label: 'Players', icon: Users },
   teams: { to: '/teams', label: 'Teams', icon: Shield },
   records: { to: '/records', label: 'Records', icon: Award },
@@ -45,10 +45,10 @@ const NAV = {
 const SIDE = [
   ['Watch', [NAV.home, NAV.matches, NAV.results]],
   ['Play', [NAV.predict, NAV.fans]],
-  ['Season', [NAV.standings, NAV.players, NAV.teams, NAV.records]],
+  ['Stats', [NAV.standings, NAV.players, NAV.teams, NAV.records]],
 ];
-// Phones: five tabs. The season pages share one tab and move between each other with SeasonNav.
-const TABS = [NAV.home, NAV.matches, NAV.predict, NAV.fans, NAV.standings];
+// Phones: four pages, then Stats, which opens a sheet with the season pages.
+const TABS = [NAV.home, NAV.matches, NAV.predict, NAV.fans];
 const SEASON_PATHS = ['/standings', '/players', '/teams', '/records', '/results'];
 const TITLES = { '': 'Match centre', matches: 'Matches', scorecard: 'Match centre', predict: 'Predict', ask: 'Ask Krik', leaderboard: 'Leaderboard', standings: 'Standings', players: 'Players', teams: 'Teams', records: 'Records', results: 'Results', stats: 'Statistics', profile: 'Profile', notifications: 'Notifications', settings: 'Settings', admin: 'Admin', welcome: 'Welcome' };
 const STATE_ORDER = { live: 0, upcoming: 1, result: 2 };
@@ -72,6 +72,8 @@ export default function App() {
   const { mode, setMode, focusId, setFocusId, demoId, setDemoId } = useMode();
   const notes = useNotifications();
   const [menu, setMenu] = useState(false);
+  const [stats, setStats] = useState(false);
+  const closeStats = useCallback(() => setStats(false), []);
   const [overTick, setOverTick] = useState(0);
   const [announce, setAnnounce] = useState('');
   const [wantLive, setWantLive] = useState(false);
@@ -184,7 +186,7 @@ export default function App() {
     }
   }, [m.lastSeq]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { setMenu(false); }, [route.path]);
+  useEffect(() => { setMenu(false); setStats(false); }, [route.path]);
   useEffect(() => {
     if (!menu) return undefined;
     const close = (e) => { if (!e.target.closest?.('.acct')) setMenu(false); };
@@ -215,13 +217,13 @@ export default function App() {
   else if (p[0] === 'chat' && p.length === 1) page = <ChatPage {...ctx} />;
   else {
     if (p[0] === 'ask' && p.length === 1) page = <AskPage {...ctx} />;
-    else if (p[0] === 'standings' && p.length === 1) page = <Standings />;
+    else if (p[0] === 'standings' && p.length === 1) page = <Standings demoViews={demoViews} openDemo={(id, to) => { if (mode !== 'demo') setMode('demo'); openDemo(id, to); }} />;
     else if (p[0] === 'players' && p.length === 1) page = <Players />;
-    else if (p[0] === 'teams' && p.length === 1) page = <Teams />;
+    else if (p[0] === 'teams' && p.length === 1) page = <Teams demoViews={demoViews} openDemo={(id, to) => { if (mode !== 'demo') setMode('demo'); openDemo(id, to); }} />;
     else if (p[0] === 'teams' && p.length === 2) page = <TeamPage code={decodeURIComponent(p[1]).toUpperCase()} openDemo={(id) => { if (mode !== 'demo') setMode('demo'); openDemo(id, '/'); }} />;
     else if (p[0] === 'records' && p.length === 1) page = <Records />;
     else if (p[0] === 'results' && p.length === 1) page = <Results />;
-    else if (p[0] === 'leaderboard' && p.length === 1) page = <Leaderboard overTick={overTick} mode={mode} query={route.query} demoId={demoId} />;
+    else if (p[0] === 'leaderboard' && p.length === 1) page = <Leaderboard overTick={overTick} mode={mode} query={route.query} demoId={demoId} m={m} views={views} openMatch={openMatch} onSwitchMode={ctx.onSwitchMode} />;
     else if (p[0] === 'profile' && p.length === 1) page = <Profile mode={mode} />;
     else if (p[0] === 'stats' && p.length === 1) page = <Stats mode={mode} />;
     else if (p[0] === 'notifications' && p.length === 1) page = <Notifications mode={mode} />;
@@ -339,12 +341,17 @@ export default function App() {
       <AskFab v={v} page={p[0] || 'home'} mode={mode} button={false} />
       <nav className="tabs" aria-label="Sections">
         {TABS.map((n) => (
-          <Link key={n.to} to={n.to} className="tab" aria-current={tab === n.to || (n.to === '/standings' && SEASON_PATHS.includes(tab)) ? 'page' : undefined}>
+          <Link key={n.to} to={n.to} className="tab" aria-current={tab === n.to ? 'page' : undefined}>
             <n.icon size={20} aria-hidden="true" />
             <span>{n.short || n.label}</span>
           </Link>
         ))}
+        <button type="button" className="tab" aria-haspopup="dialog" aria-expanded={stats} aria-current={SEASON_PATHS.includes(tab) ? 'page' : undefined} onClick={() => setStats(true)}>
+          <BarChart3 size={20} aria-hidden="true" />
+          <span>Stats</span>
+        </button>
       </nav>
+      {stats && <StatsSheet here={tab} onClose={closeStats} />}
       {mode === 'demo' && !user && !watchOnly && !dialog && <NamePrompt onSkip={skipName} />}
       <AuthDialog />
     </div>

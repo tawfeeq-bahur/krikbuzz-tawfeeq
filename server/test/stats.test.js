@@ -39,3 +39,19 @@ test('standings, players and records come from finished matches', () => {
   assert.ok(s.players.some((p) => p.bowl.wickets === 1));
   assert.equal(s.recent[0].cycle, 2);
 });
+
+test('a match that finishes while the server runs reaches the season tables', async () => {
+  const { startServer } = await import('./helpers.js');
+  const s = await startServer({ oversPerInnings: 1, ballIntervalMs: 20 });
+  try {
+    let stats;
+    for (let i = 0; i < 60; i++) {
+      stats = await (await fetch(`${s.base}/api/sim/stats`)).json();
+      if (stats.matches) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    assert.ok(stats.matches >= 1);
+    assert.equal(stats.recent[0].matchId, 'demo');
+    assert.equal(stats.leagues[0].table.reduce((n, t) => n + t.played, 0), stats.matches * 2);
+  } finally { await s.close(); }
+});

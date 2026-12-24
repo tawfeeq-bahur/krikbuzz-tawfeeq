@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Send, MessagesSquare, ShieldCheck, Users, ArrowDown } from 'lucide-react';
+import { Send, MessagesSquare, ArrowDown } from 'lucide-react';
 import { api } from '../api.js';
 import { useAuth } from '../hooks/useAuth.jsx';
-import { Avatar, Empty } from './ui.jsx';
+import { Empty } from './ui.jsx';
 import { timeShort } from '../lib/format.js';
 import VirtualList from './VirtualList.jsx';
 
@@ -59,8 +59,8 @@ export default function Chat({ matchId, messages, onSent, viewers }) {
   return (
     <section className="chat" aria-label="Fan chat">
       <div className="chat__meta">
-        <span><Users size={13} aria-hidden="true" />{viewers ? `${viewers.toLocaleString()} watching` : 'Fans in this match'}</span>
-        <span><ShieldCheck size={13} aria-hidden="true" />Moderated</span>
+        <h2>Fan chat</h2>
+        <span>{viewers ? `${viewers.toLocaleString()} watching. ` : ''}Messages are moderated</span>
       </div>
       {messages.length === 0 ? (
         <div className="chat__list"><div style={{ margin: 'auto' }}><Empty icon={MessagesSquare} title="No messages yet" small>Start the conversation for this match.</Empty></div></div>
@@ -70,7 +70,7 @@ export default function Chat({ matchId, messages, onSent, viewers }) {
           boxRef={listRef}
           items={messages}
           getKey={(m) => m.id}
-          estimate={64}
+          estimate={40}
           stickToBottom
           live="polite"
           label="Messages"
@@ -78,12 +78,10 @@ export default function Chat({ matchId, messages, onSent, viewers }) {
           renderItem={(m) => {
             const me = user && Number(user.id) === m.userId;
             return (
-              <div className={`msg ${me ? 'is-me' : ''}`}>
-                {!me && <Avatar name={m.name} />}
-                <div className="msg__b">
-                  <div className="msg__n">{me ? 'You' : m.name}<time dateTime={new Date(m.ts).toISOString()}>{timeShort(m.ts)}</time></div>
-                  <p className="msg__t">{m.text}</p>
-                </div>
+              <div className={`cl ${me ? 'is-me' : ''}`}>
+                <b className="cl__n">{me ? 'You' : m.name}</b>
+                <p className="cl__t">{m.text}</p>
+                <time className="num" dateTime={new Date(m.ts).toISOString()}>{timeShort(m.ts)}</time>
               </div>
             );
           }}
@@ -98,7 +96,7 @@ export default function Chat({ matchId, messages, onSent, viewers }) {
           <button className="sendbtn" type="submit" disabled={!text.trim() || sending || cooldown > 0} aria-label="Send message"><Send size={18} aria-hidden="true" /></button>
         </form>
       ) : (
-        <div className="composer"><button type="button" className="btn btn--primary btn--block" onClick={() => openAuth('signup')}>Sign in to chat</button></div>
+        <div className="composer composer--out"><span>Sign in to send a message.</span><button type="button" className="btn btn--primary btn--sm" onClick={() => openAuth('signup')}>Sign in to chat</button></div>
       )}
       <div className="composer__foot" id="chat-help">
         {error ? <span className="err" role="alert">{error}</span>

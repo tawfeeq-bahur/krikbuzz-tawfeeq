@@ -58,44 +58,97 @@ export function needText(v) {
   return `${v.teams[v.batIdx].short} need ${need} run${need === 1 ? '' : 's'}${left !== null ? ` from ${left} ball${left === 1 ? '' : 's'}` : ''}`;
 }
 
-/** The match header: league line, one row per team (badge, name, sparkline, score), need pill, win bar. */
+/** Both innings on one over scale: first team's runs rise from the line, second team's hang below it. */
+function OverMirror({ teams, runs, slots, cols, live }) {
+  const n = Math.max(slots || 0, runs[0].length, runs[1].length);
+  const max = Math.max(12, ...runs[0], ...runs[1]);
+  const step = n > 20 ? 10 : 5;
+  const bar = (i, o) => {
+    const r = runs[i][o];
+    if (r === undefined) return null;
+    const now = live === i && o === runs[i].length - 1;
+    return <i className={now ? 'is-now' : ''} style={{ height: `${Math.max(4, (r / max) * 100)}%`, background: cols[i] }} />;
+  };
+  const say = teams.map((t, i) => (runs[i].length ? `${t.short} ${runs[i].join(', ')}` : null)).filter(Boolean).join('. ');
+  return (
+    <div className={`fo__overs ${runs[1].length ? '' : 'is-one'}`}>
+      <div className="fo__plot" role="img" aria-label={`Runs per over. ${say}`} style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+        {Array.from({ length: n }, (_, o) => (
+          <span key={o} className="fo__ov" title={`Over ${o + 1}: ${teams.map((t, i) => (runs[i][o] === undefined ? null : `${t.short} ${runs[i][o]}`)).filter(Boolean).join(', ') || 'not bowled'}`}>
+            <span className="fo__up">{bar(0, o)}</span>
+            <span className="fo__dn">{bar(1, o)}</span>
+          </span>
+        ))}
+      </div>
+      <div className="fo__axis num" aria-hidden="true">
+        <small>Runs per over</small>
+        {Array.from({ length: Math.floor(n / step) }, (_, k) => (k + 1) * step).map((o) => <span key={o} style={{ left: `${((o - 0.5) / n) * 100}%` }}>{o}</span>)}
+      </div>
+    </div>
+  );
+}
+
+/** The match header: two sides facing each other, the chase between them, every over below. */
 export function MatchHeader({ v, fresh, innings = [], extra }) {
   const cols = teamColors(v.teams);
   const perTeam = v.teams.map((t) => innings.find((x) => x.short === t.short || x.short === t.code || (x.team && x.team === t.name)));
-  const slots = v.limitBalls ? v.limitBalls / 6 : undefined;
-  const need = needText(v);
+  const runs = [0, 1].map((i) => perTeam[i]?.overRuns || []);
+  const live = v.state === 'live';
+  const chase = live && v.target && v.batIdx >= 0;
+  const need = chase ? Math.max(0, v.target - (v.runs || 0)) : null;
+  const left = chase && v.limitBalls ? Math.max(0, v.limitBalls - v.balls) : null;
+  const est = winEstimate(v);
+  const pct = est ? [0, 1].map((i) => (v.batIdx === i ? est.batPct : 100 - est.batPct)) : null;
+  const side = (t, i) => {
+    const bat = live && v.batIdx === i;
+    const inn = perTeam[i];
+    const overs = t.score?.overs ?? inn?.total?.overs;
+    const [w, p = '0'] = String(overs || '0').split('.');
+    const balls = Number(w) * 6 + Number(p);
+    const rr = inn?.total && balls ? ((inn.total.runs * 6) / balls).toFixed(2) : null;
+    return (
+      <div key={t.name} className={`fo__side ${i ? 'fo__side--b' : ''} ${live && v.batIdx >= 0 && !bat ? 'is-off' : ''}`}>
+        <Badge team={t} size={64} />
+        <div className="fo__txt">
+          <h2>{t.name}</h2>
+          {t.score ? <b className="fo__sc num">{scoreOf(t.score)}</b> : live ? <b className="fo__yet">Yet to bat</b> : null}
+          {(overs || bat) && <p className="num">{[bat ? 'Batting' : null, overs ? `${overs} overs` : null, rr ? `run rate ${rr}` : null].filter(Boolean).join(', ')}</p>}
+        </div>
+      </div>
+    );
+  };
   return (
-    <section className="mh" aria-label={`Score: ${v.teams[0].name} v ${v.teams[1].name}`}>
-      <div className="mh__top">
-        <StatusPill state={v.state} />
-        <span className="mh__lg">{v.league || v.series}</span>
-        <small>{[v.matchNo ? `Match ${v.matchNo}` : null, v.format, v.venue].filter(Boolean).join(', ')}</small>
-        <span className="mh__r">{v.kind === 'demo' ? <span className="pill pill--sim">Simulated</span> : <ConnChip fresh={fresh} />}</span>
+    <section className="fo" aria-label={`Score: ${v.teams[0].name} v ${v.teams[1].name}`}>
+      <div className="fo__top">
+        <p>{live && <b className="fo__live">Live</b>}<b>{v.league || v.series}</b> <span>{[v.matchNo ? `Match ${v.matchNo}` : null, v.format, v.venue].filter(Boolean).join(', ')}</span></p>
+        <span className="fo__src">{v.kind === 'demo' ? 'Simulated' : <ConnChip fresh={fresh} />}</span>
       </div>
-      <div className="mh__rows">
-        {v.teams.map((t, i) => {
-          const bat = v.state === 'live' && v.batIdx === i;
-          const inn = perTeam[i];
-          const overs = t.score?.overs ?? inn?.total?.overs;
-          const rr = inn?.total && overs ? (() => { const [w, p = '0'] = String(overs).split('.'); const b = Number(w) * 6 + Number(p); return b ? ((inn.total.runs * 6) / b).toFixed(2) : null; })() : null;
-          const last = inn?.overRuns?.length ? inn.overRuns[inn.overRuns.length - 1] : null;
-          return (
-            <div key={t.name} className={`tlr ${bat ? 'is-bat' : ''} ${v.state === 'live' && !bat ? 'is-dim' : ''}`}>
-              <span className="tlr__bar" style={{ background: cols[i] }} aria-hidden="true" />
-              <Badge team={t} size={44} />
-              <span className="tlr__nm"><b>{t.name}</b><small>{bat ? <span className="tlr__on">Batting now</span> : `${t.short}${inn ? `, ${i === 0 ? '1st' : '2nd'} innings` : ''}`}</small></span>
-              {inn?.overRuns?.length ? <Sparkline values={inn.overRuns} slots={slots} color={cols[i]} label={`${t.short} runs per over: ${inn.overRuns.join(', ')}`} /> : <span className="tlr__nos" />}
-              <span className="tlr__sc num">
-                {t.score ? <b>{scoreOf(t.score)}</b> : <b className="tlr__yet">{v.state === 'upcoming' ? '' : 'Yet to bat'}</b>}
-                <small>{overs ? `${overs} ov` : ''}{rr ? `, RR ${rr}` : ''}{bat && last !== null ? <>, <span className="tlr__up">+{last} last over</span></> : null}</small>
-              </span>
-            </div>
-          );
-        })}
+      <div className="fo__face">
+        {side(v.teams[0], 0)}
+        <div className="fo__mid num">
+          {chase ? (
+            <>
+              <span>{v.teams[v.batIdx].short} need</span>
+              <b>{need}</b>
+              <span>{left !== null ? `from ${left} ball${left === 1 ? '' : 's'}` : `run${need === 1 ? '' : 's'}`}</span>
+              {v.rrr ? <span>{v.rrr.toFixed(2)} an over</span> : null}
+            </>
+          ) : live ? <span>{v.batIdx >= 0 ? 'First innings' : v.status || v.line}</span>
+            : <strong>{v.status || v.line || 'v'}</strong>}
+        </div>
+        {side(v.teams[1], 1)}
       </div>
-      {need ? <div className="mh__need"><span className="needpill">{need}{v.rrr ? `, RRR ${v.rrr.toFixed(2)}` : ''}</span></div>
-        : v.state !== 'live' && (v.status || v.line) ? <p className={`mh__status ${v.state === 'result' ? 'is-done' : ''}`}>{v.status || v.line}</p> : null}
-      {v.state === 'live' && <WinBar v={v} cols={cols} />}
+      {runs[0].length + runs[1].length > 0 && <OverMirror teams={v.teams} runs={runs} slots={v.limitBalls ? v.limitBalls / 6 : 0} cols={cols} live={live ? v.batIdx : -1} />}
+      {pct && (
+        <div className="fo__win num">
+          <span>{v.teams[0].short} {pct[0]}%</span>
+          <div className="fo__track" role="img" aria-label={`Win estimate: ${v.teams[0].short} ${pct[0]}%, ${v.teams[1].short} ${pct[1]}%. Run-rate model, not AI.`}>
+            <i style={{ width: `${pct[0]}%`, background: cols[0] }} /><i style={{ width: `${pct[1]}%`, background: cols[1] }} />
+          </div>
+          <span>{v.teams[1].short} {pct[1]}%</span>
+          <small>Win chance from the run rate</small>
+        </div>
+      )}
       {extra}
     </section>
   );

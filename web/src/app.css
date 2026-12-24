@@ -173,7 +173,7 @@ small { font-size: var(--t-meta); line-height: 16px; }
   .page { gap: var(--s-6); }
   .foot { display: flex; justify-content: space-between; gap: 16px; padding-top: var(--s-6); margin-top: auto; border-top: 1px solid var(--c-divider); color: var(--c-text-3); font-size: var(--t-meta); }
 
-  .side { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: var(--s-4); padding: 18px 14px 16px; border-right: 1px solid var(--c-divider); background: rgba(237, 240, 244, .72); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); overflow-y: auto; }
+  .side { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: var(--s-4); padding: 18px 14px 16px; border-right: 1px solid var(--c-divider); background: rgba(237, 240, 244, .72); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); overflow-y: auto; scrollbar-width: none; }
   .side .brand { padding: 0 8px; }
   .nav { display: flex; flex-direction: column; gap: 2px; }
   .nav__h { padding: 14px 12px 6px; color: var(--c-text-3); font-size: var(--t-meta); font-weight: 600; }
@@ -190,8 +190,8 @@ small { font-size: var(--t-meta); line-height: 16px; }
   .side__foot { margin-top: auto; display: grid; gap: var(--s-3); }
   .source { padding: 12px; border-radius: 12px; border: 1px solid var(--c-border); background: rgba(17, 26, 44, .02); display: grid; gap: 8px; }
   .source__h { color: var(--c-text-3); font-size: var(--t-meta); font-weight: 600; }
-  .source__seg { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; gap: 3px; border-radius: 10px; background: rgba(17, 26, 44, 0.10); }
-  .source__seg button { height: 30px; border-radius: 8px; font-size: var(--t-meta); font-weight: 600; color: var(--c-text-2); }
+  .source__seg { display: grid; grid-template-columns: auto auto; padding: 3px; gap: 3px; border-radius: 10px; background: rgba(17, 26, 44, 0.10); }
+  .source__seg button { height: 30px; padding: 0 6px; white-space: nowrap; border-radius: 8px; font-size: var(--t-meta); font-weight: 600; color: var(--c-text-2); }
   .source__seg button[aria-pressed='true'] { background: var(--c-gold); color: var(--c-on-gold); }
   .source__note { color: var(--c-text-3); font-size: var(--t-meta); line-height: 16px; }
   .me { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; color: var(--c-text-3); }
@@ -980,3 +980,6 @@ a.score:hover { border-color: rgba(17, 26, 44, 0.35); }
 
 @media (max-width: 1023px) { .rail { position: static; } }
 .slot:not(.is-ball) { background: none; }
+
+/* A table ignores overflow:hidden, so its rows leaked below the footer and added dead scroll. */
+table.sr-only { display: block; width: 1px; height: 1px; overflow: hidden; }
