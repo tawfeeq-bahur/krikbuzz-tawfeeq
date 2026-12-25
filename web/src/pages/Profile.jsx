@@ -1,147 +1,137 @@
-import { useMode } from '../hooks/useMode.jsx';
+// A fan's page: who they are, what they have scored, every call they made, and their badges.
 import { useEffect, useState } from 'react';
-import { Trophy, Target, Crosshair, Flame, Medal, Award, Star, User, Lock, X, Hash, CalendarDays, Settings as Gear } from 'lucide-react';
+import { Trophy, Target, Crosshair, Flame, Medal, Award, User, X } from 'lucide-react';
 import { api } from '../api.js';
+import { useMode } from '../hooks/useMode.jsx';
 import { useAuth, isGuestUser } from '../hooks/useAuth.jsx';
 import { usePrefs } from '../hooks/usePrefs.jsx';
 import { Link } from '../router.jsx';
-import { PageHeader, Section, Segmented, Avatar, Empty, TextLink, TeamLogo } from '../components/ui.jsx';
-import { ago } from '../lib/format.js';
+import { PageHeader, Avatar, Empty, TeamLogo } from '../components/ui.jsx';
+import { ago, plural } from '../lib/format.js';
 
 const BADGE_ICON = { first: Target, sharp: Crosshair, streak: Flame, century: Trophy, regular: Medal, voice: Award };
 
-function Strip({ items }) {
-  return (
-    <div className="pstrip">
-      {items.map(({ icon: I, value, label }) => <div key={label}><I size={22} aria-hidden="true" /><span><b className="num">{value}</b><small>{label}</small></span></div>)}
-    </div>
-  );
-}
-
-export default function Profile() {
+export default function Profile({ match }) {
   const { user, openAuth } = useAuth();
   const { demoId } = useMode();
   const { prefs, toggleFollow } = usePrefs();
   const [s, setS] = useState(null);
   const [err, setErr] = useState('');
-  const [picks, setPicks] = useState(null);
-  const [tab, setTab] = useState('overview');
+  const [picks, setPicks] = useState([]);
   useEffect(() => {
     if (!user) return;
+    setErr('');
     api(`/me/stats?match=${demoId}`).then(setS).catch((e) => setErr(e.message));
-    api('/real/picks/me').then(setPicks).catch(() => {});
+    api('/real/picks/me').then((r) => setPicks(r.picks)).catch(() => {});
   }, [user, demoId]);
 
   if (!user) {
     return (
       <div className="page page--narrow">
         <PageHeader title="Profile" />
-        <div className="group">
+        <div className="pdx">
           <Empty icon={User} title="Sign in to see your profile" action={<div className="stack" style={{ width: '100%', maxWidth: 280 }}><button type="button" className="btn btn--primary btn--block" onClick={() => openAuth('signup')}>Create an account</button><button type="button" className="btn btn--secondary btn--block" onClick={() => openAuth('login')}>Sign in</button></div>}>
-            Track your points, rank, accuracy, streaks and badges.
+            Your points, rank, calls and badges are kept here.
           </Empty>
         </div>
       </div>
     );
   }
 
-  const since = s?.user?.createdAt ? new Date(s.user.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+  const guest = isGuestUser(user);
+  const since = s?.user?.createdAt ? new Date(s.user.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : null;
+  const where = match && match.id === demoId ? match.teams.map((t) => t.code || t.short).join(' v ') : null;
   const earned = s ? s.achievements.filter((a) => a.earned).length : 0;
-
-  const badges = s && (
-    <div className="badges">
-      {s.achievements.map((a) => {
-        const I = BADGE_ICON[a.id] || Award;
-        return (
-          <div key={a.id} className={`badge ${a.earned ? 'is-earned' : ''}`}>
-            {a.earned ? <I size={22} aria-hidden="true" /> : <Lock size={18} aria-hidden="true" />}
-            <b>{a.name}</b>
-            <small>{a.desc}</small>
-            {!a.earned && <span className="bar" role="img" aria-label={`${a.progress} of ${a.goal}`}><span style={{ width: `${(a.progress / a.goal) * 100}%` }} /></span>}
-          </div>
-        );
-      })}
-    </div>
-  );
-  const history = s && (
-    <div className="group">
-      {s.history.length ? s.history.map((h, i) => (
-        <div key={i} className="row">
-          <span className="row__main">
-            <span className="row__title">Over {h.over + 1}: you said {h.bucket}</span>
-            <span className="row__meta">Match {h.cycle}, innings {h.innings}{h.actualRuns !== null && h.actualRuns !== undefined ? `, went for ${h.actualRuns}` : ''}, {ago(h.at)}</span>
-          </span>
-          <span className="row__end num">{h.status === 'scored' ? <b style={{ color: h.points ? 'var(--c-success)' : 'var(--c-text-3)' }}>+{h.points}</b> : h.status === 'void' ? 'Void' : 'Pending'}</span>
-        </div>
-      )) : <Empty small title="No predictions yet" action={<TextLink to="/predict">Predict the next over</TextLink>} />}
-    </div>
-  );
+  const numbers = s && [
+    [s.points.toLocaleString(), 'Points'],
+    [s.rank ? `${s.rank}` : '-', s.rank ? `Rank of ${s.players}` : 'No rank yet'],
+    [`${s.exact}/${s.settled}`, 'Overs called right'],
+    [s.bestStreak, 'Best run of scoring calls'],
+  ];
 
   return (
     <div className="page">
-      <section className="phead">
+      <section className="pdx pf">
         <Avatar name={user.name} size="xl" />
-        <div className="phead__who">
+        <div className="pf__who">
           <h1>{user.name}</h1>
-          <p>{isGuestUser(user) ? 'Simulator guest' : user.email}</p>
-          {(since || user.role === 'admin') && <p className="phead__meta"><CalendarDays size={14} aria-hidden="true" />{since ? `Fan since ${since}` : ''}{user.role === 'admin' ? `${since ? ', ' : ''}admin` : ''}</p>}
+          <p>{guest ? 'Simulator guest' : user.email}{user.role === 'admin' ? ', admin' : ''}</p>
+          {since && <p>Joined {since}</p>}
         </div>
-        <Link to="/settings" className="btn btn--secondary btn--sm phead__act"><Gear size={16} aria-hidden="true" />Settings</Link>
-        {s && <Strip items={[
-          { icon: Trophy, value: s.points.toLocaleString(), label: 'Total points' },
-          { icon: Target, value: `${s.accuracy}%`, label: 'Exact-call accuracy' },
-          { icon: Hash, value: s.rank ? `#${s.rank}` : '-', label: 'Leaderboard rank' },
-          { icon: CalendarDays, value: s.matchesPlayed, label: 'Matches played' },
-        ]} />}
+        <Link to="/settings" className="btn btn--secondary">Settings</Link>
+        {numbers && <dl className="pf__n">{numbers.map(([v, l]) => <div key={l}><dt>{l}</dt><dd className="num">{v}</dd></div>)}</dl>}
+        {s && <p className="pf__src">Points, rank and calls are for {where ? `the ${where} simulator match` : 'the simulator match you last opened'}.</p>}
       </section>
+
+      {guest && (
+        <section className="pdx pf__up">
+          <div><h2>Keep your points safe</h2><p>This name lives in this browser only. An account keeps the points you have, works on every device and opens real matches.</p></div>
+          <button type="button" className="btn btn--primary" onClick={() => openAuth('signup')}>Create an account</button>
+        </section>
+      )}
 
       {err && <div className="banner banner--err" role="alert">{err}</div>}
       {!s && !err && <div className="skel" style={{ height: 240 }} />}
       {s && (
-        <>
-          <Segmented label="Profile section" value={tab} onChange={setTab} options={[{ id: 'overview', label: 'Overview' }, { id: 'calls', label: 'History' }, { id: 'badges', label: `Badges ${earned}/${s.achievements.length}` }]} />
-          {tab === 'overview' && (
-            <div className="vizgrid vizgrid--2">
-              <Section title="Account">
-                <div className="group">
-                  <div className="row"><span className="row__main"><span className="row__meta">Name</span><span className="row__title">{user.name}</span></span></div>
-                  {!isGuestUser(user) && <div className="row"><span className="row__main"><span className="row__meta">Email</span><span className="row__title">{user.email}</span></span></div>}
-                  <div className="row"><span className="row__main"><span className="row__meta">Joined</span><span className="row__title">{since || '-'}</span></span></div>
+        <div className="pf__g">
+          <div className="pf__c">
+            <section className="pdx">
+              <header><h2>Your calls</h2>{s.history.length > 0 && <Link to="/predict" className="tbtn">Call an over</Link>}</header>
+              {s.history.length ? (
+                <table className="pfc">
+                  <thead><tr><th scope="col">Over</th><th scope="col">You said</th><th scope="col">Went for</th><th scope="col">Points</th></tr></thead>
+                  <tbody>{s.history.map((h) => (
+                    <tr key={`${h.cycle}-${h.innings}-${h.over}`} className={h.points ? 'is-hit' : ''}>
+                      <th scope="row"><b className="num">{h.over + 1}</b><small>Match {h.cycle}, {h.innings === 1 ? '1st' : '2nd'} innings</small></th>
+                      <td className="num">{h.bucket}</td>
+                      <td className="num">{h.actualRuns ?? '-'}</td>
+                      <td className="num">{h.status === 'scored' ? <b>{h.points}</b> : <small>{h.status === 'void' ? 'Not counted' : 'Waiting'}</small>}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              ) : (
+                <div className="pf__0">
+                  <div className="pf__b" aria-hidden="true"><i>0-5</i><i>6-10</i><i>11+</i></div>
+                  <p>Say how many runs the next over will go for. The right range is worth 10 points.</p>
+                  <Link to="/predict" className="btn btn--primary">Call your first over</Link>
                 </div>
-              </Section>
-              <Section title="Badges" action={<button type="button" className="tbtn" onClick={() => setTab('badges')}>See all</button>}>
-                <div className="badges badges--row">
-                  {s.achievements.slice(0, 4).map((a) => {
-                    const I = BADGE_ICON[a.id] || Award;
-                    return <div key={a.id} className={`badge ${a.earned ? 'is-earned' : ''}`}>{a.earned ? <I size={22} aria-hidden="true" /> : <Lock size={18} aria-hidden="true" />}<b>{a.name}</b></div>;
-                  })}
-                </div>
-              </Section>
-              <Section title="Teams you follow">
-                {prefs.follow.length ? (
-                  <div className="teams">
-                    {prefs.follow.map((t) => (
-                      <button key={t} type="button" className="teams__item" onClick={() => toggleFollow(t)} aria-label={`Unfollow ${t}`}>
-                        <TeamLogo team={{ name: t, short: t.slice(0, 3).toUpperCase() }} size={48} /><span>{t}</span><X size={14} aria-hidden="true" className="teams__x" />
-                      </button>
-                    ))}
-                  </div>
-                ) : <div className="group"><Empty small title="Not following any team" action={<Link to="/matches" className="tbtn">Find a match</Link>}>Open a scorecard and tap Follow.</Empty></div>}
-              </Section>
-              <Section title="Recent activity" action={<button type="button" className="tbtn" onClick={() => setTab('calls')}>See all</button>}>
-                <div className="group">
-                  {[...s.history.slice(0, 3).map((h) => ({ at: h.at, text: `Predicted ${h.bucket} for over ${h.over + 1}` })), ...(picks?.picks || []).slice(0, 3).map((p) => ({ at: p.at, text: `Picked ${p.team} in ${p.match}` }))]
-                    .sort((a, b) => b.at - a.at).slice(0, 4).map((x, i) => (
-                      <div key={i} className="row"><span className="row__icon"><Star size={14} aria-hidden="true" /></span><span className="row__main"><span className="row__title" style={{ fontWeight: 500 }}>{x.text}</span><span className="row__meta">{ago(x.at)}</span></span></div>
-                    ))}
-                  {!s.history.length && !(picks?.picks || []).length && <Empty small title="Nothing yet" />}
-                </div>
-              </Section>
-            </div>
-          )}
-          {tab === 'calls' && history}
-          {tab === 'badges' && badges}
-        </>
+              )}
+            </section>
+            {picks.length > 0 && (
+              <section className="pdx">
+                <header><h2>Winner picks</h2></header>
+                <ul className="pfp">{picks.map((p) => (
+                  <li key={p.matchId}><span><b>{p.team}</b><small>{p.match}, {ago(p.at)}</small></span><em className="num">{p.points ?? (p.status === 'open' ? 'Waiting' : '-')}</em></li>
+                ))}</ul>
+              </section>
+            )}
+            <section className="pdx">
+              <header><h2>Teams you follow</h2>{prefs.follow.length > 0 && <span className="num">{plural(prefs.follow.length, 'team')}</span>}</header>
+              {prefs.follow.length ? (
+                <ul className="pft">{prefs.follow.map((t) => (
+                  <li key={t}><TeamLogo team={{ name: t, short: t.slice(0, 3).toUpperCase() }} size={36} /><b>{t}</b><button type="button" className="iconbtn" onClick={() => toggleFollow(t)} aria-label={`Unfollow ${t}`}><X size={18} aria-hidden="true" /></button></li>
+                ))}</ul>
+              ) : <p className="pdx__none">None yet. Open a match and press Follow to see that team's matches first. <Link to="/matches" className="tbtn">Find a match</Link></p>}
+            </section>
+          </div>
+          <div className="pf__c">
+            <section className="pdx">
+              <header><h2>Badges</h2><span className="num">{earned} of {s.achievements.length}</span></header>
+              <ul className="pfb">
+                {s.achievements.map((a) => {
+                  const I = BADGE_ICON[a.id] || Award;
+                  return (
+                    <li key={a.id} className={a.earned ? 'is-got' : ''}>
+                      <span className="pfb__i"><I size={22} aria-hidden="true" /></span>
+                      <span><b>{a.name}</b><small>{a.desc}</small>{!a.earned && <i aria-hidden="true"><i style={{ width: `${(a.progress / a.goal) * 100}%` }} /></i>}</span>
+                      <em className="num">{a.earned ? 'Earned' : `${a.progress}/${a.goal}`}</em>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          </div>
+        </div>
       )}
     </div>
   );

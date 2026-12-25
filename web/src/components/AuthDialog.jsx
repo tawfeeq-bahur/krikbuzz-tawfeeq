@@ -18,14 +18,16 @@ export default function AuthDialog() {
   const [showPw, setShowPw] = useState(false);
   const ref = useRef(null);
   const lastFocus = useRef(null);
+  const open = !!dialog;
   const isSignup = dialog === 'signup';
   const forgot = dialog === 'forgot';
 
   useEffect(() => {
     if (!dialog) return undefined;
-    lastFocus.current = document.activeElement;
+    if (!ref.current?.contains(document.activeElement)) lastFocus.current = document.activeElement;
     setError({ field: null, text: '' }); setSent('');
-    ref.current?.querySelector('input')?.focus();
+    // On a phone the keyboard would cover the Google button, so the window itself takes focus.
+    (matchMedia('(pointer: fine)').matches ? ref.current?.querySelector('input') : ref.current)?.focus();
     const onKey = (e) => {
       if (e.key === 'Escape') closeAuth();
       if (e.key === 'Tab') {
@@ -36,8 +38,9 @@ export default function AuthDialog() {
       }
     };
     document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('keydown', onKey); lastFocus.current?.focus?.(); };
+    return () => document.removeEventListener('keydown', onKey);
   }, [dialog, closeAuth]);
+  useEffect(() => (open ? () => lastFocus.current?.focus?.() : undefined), [open]);
 
   if (!dialog) return null;
   const set = (k) => (e) => { setForm((f) => ({ ...f, [k]: e.target.value })); if (error.field === k) setError({ field: null, text: '' }); };
@@ -72,18 +75,24 @@ export default function AuthDialog() {
 
   return (
     <div className="scrim scrim--center" onMouseDown={(e) => { if (e.target === e.currentTarget) closeAuth(); }}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="auth-title" ref={ref}>
-        <span className="sheet__grab" aria-hidden="true" />
-        <div className="sheet__head">
-          <Logo size={28} />
-          <div />
-          <button type="button" className="iconbtn" onClick={closeAuth} aria-label="Close"><X size={20} aria-hidden="true" /></button>
+      <div className="sheet auth" role="dialog" aria-modal="true" aria-labelledby="auth-title" ref={ref} tabIndex={-1}>
+        <div className="auth__pic">
+          <img src="/hero/indwsa-m.webp" alt="" width="900" height="1125" />
+          <p><b>Call the next over.</b>10 points when you get the runs right.</p>
         </div>
-        <div className="sheet__body stack" style={{ gap: 'var(--s-4)' }}>
-          <div>
-            <h2 id="auth-title" style={{ fontSize: 'var(--t-page)', lineHeight: '28px', fontWeight: 700, letterSpacing: '-.02em' }}>{forgot ? 'Reset your password' : isSignup ? 'Create your account' : 'Sign in'}</h2>
-            <p className="muted" style={{ marginTop: 4 }}>{forgot ? 'Enter your email and we will send a link to choose a new one.' : isSignup ? 'Follow live matches, predict and chat with other fans.' : 'Welcome back. Pick up where you left off.'}</p>
+        <button type="button" className="iconbtn auth__x" onClick={closeAuth} aria-label="Close"><X size={20} aria-hidden="true" /></button>
+        <div className="auth__main">
+          <div className="auth__h">
+            <Logo variant="wide" size={34} />
+            <h2 id="auth-title">{forgot ? 'Reset your password' : isSignup ? 'Create your account' : 'Welcome back'}</h2>
+            {forgot && <p>Enter your email and we will send a link to choose a new one.</p>}
           </div>
+          {!forgot && (
+            <div className="auth__tabs" role="group" aria-label="Sign in or create an account">
+              <button type="button" aria-pressed={!isSignup} onClick={() => openAuth('login')}>Sign in</button>
+              <button type="button" aria-pressed={isSignup} onClick={() => openAuth('signup')}>New account</button>
+            </div>
+          )}
           {sent && <p className="authsent" role="status">If {sent} has an account, the link is on its way. It works for 30 minutes. Check the spam folder too.</p>}
           {!forgot && cfg.googleClientId && <><GoogleButton clientId={cfg.googleClientId} onCredential={onGoogle} /><p className="author"><span>or use your email</span></p></>}
           {!sent && <form className="stack" onSubmit={submit} noValidate>
@@ -110,11 +119,9 @@ export default function AuthDialog() {
               {busy && <Loader2 size={16} className="spin" aria-hidden="true" />}{forgot ? 'Send the link' : isSignup ? 'Create account' : 'Sign in'}
             </button>
           </form>}
-          <p className="muted" style={{ textAlign: 'center' }}>
-            {forgot ? 'Remembered it? ' : isSignup ? 'Already have an account? ' : 'New to Krikbuzz? '}
-            <button type="button" className="tbtn" onClick={() => openAuth(isSignup || forgot ? 'login' : 'signup')}>{isSignup || forgot ? 'Sign in' : 'Create an account'}</button>
+          <p className="auth__foot">
+            {forgot ? <button type="button" className="tbtn" onClick={() => openAuth('login')}>Back to sign in</button> : <Link to="/privacy" onClick={closeAuth}>What we keep about you</Link>}
           </p>
-          {!forgot && <p className="help" style={{ textAlign: 'center' }}><Link to="/privacy" onClick={closeAuth}>What we keep about you</Link></p>}
         </div>
       </div>
     </div>

@@ -1,6 +1,6 @@
 // Friends leagues: a private table for people who share a code.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronRight, Users } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { api } from '../api.js';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { Link, navigate } from '../router.jsx';
@@ -36,34 +36,74 @@ export default function Leagues() {
   };
   const join = (e) => {
     e.preventDefault();
-    const c = code.trim().toUpperCase();
-    if (!/^[A-Z0-9]{6}$/.test(c)) { setErr({ join: 'A code has 6 letters and numbers' }); return; }
-    navigate(`/leagues/${c}`);
+    if (code.length !== 6) { setErr({ join: 'A code has 6 letters and numbers' }); return; }
+    navigate(`/leagues/${code}`);
   };
+  // A pasted invite link works as well as the code.
+  const typeCode = (v) => { setErr({}); setCode((/leagues\/([a-z0-9]{6})/i.exec(v)?.[1] || v).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)); };
+
+  const mine = (
+    <section className="lgm" aria-label="Your leagues">
+      <h2>Your leagues</h2>
+      {err.list && <p className="err" role="alert">{err.list}</p>}
+      {list === null ? <div className="skel" style={{ height: 120 }} /> : (
+        <ul>{list.map((l) => (
+          <li key={l.code}><Link to={`/leagues/${l.code}`}>
+            <span className="lgm__rk num"><b>{l.rank || '-'}</b><small>of {l.members}</small></span>
+            <span className="lgm__n"><b>{l.name}</b><small>{plural(l.points, 'point')}, started by {Number(user?.id) === l.ownerId ? 'you' : l.owner}</small></span>
+            <ChevronRight size={20} aria-hidden="true" />
+          </Link></li>
+        ))}</ul>
+      )}
+    </section>
+  );
   return (
     <div className="page">
       <PageHeader title="Friends leagues" sub="Your own table, for people you know" />
+      {(list?.length > 0 || err.list) && mine}
       <div className="lgx">
-        <form className="pdx" onSubmit={make} noValidate>
-          <header><h2>Start a league</h2></header>
-          <label className="field"><span>League name</span><input className="input" value={name} maxLength={40} onChange={(e) => { setName(e.target.value); setErr({}); }} placeholder="Office XI" aria-invalid={!!err.make || undefined} /></label>
-          {err.make && <p className="err" role="alert">{err.make}</p>}
-          <button type="submit" className="btn btn--primary btn--block" disabled={busy}>Start the league</button>
+        <form className="pdx lgn" onSubmit={make} noValidate>
+          <div className="lgn__f">
+            <h2>Start a league</h2>
+            <p>Name it, then send the ticket to your friends.</p>
+            <label className="field"><span>League name</span><input className="input" value={name} maxLength={40} onChange={(e) => { setName(e.target.value); setErr({}); }} placeholder="Office XI" aria-invalid={!!err.make || undefined} /></label>
+            {err.make && <p className="err" role="alert">{err.make}</p>}
+            <button type="submit" className="btn btn--primary" disabled={busy}>Start the league</button>
+          </div>
+          <Ticket name={name.trim() || 'Office XI'} faint={!name.trim()} owner={user?.name || 'you'} />
         </form>
-        <form className="pdx" onSubmit={join} noValidate>
-          <header><h2>Join with a code</h2></header>
-          <label className="field"><span>Code from a friend</span><input className="input lgx__code" value={code} maxLength={6} autoCapitalize="characters" autoComplete="off" onChange={(e) => { setCode(e.target.value); setErr({}); }} placeholder="K7RTXM" aria-invalid={!!err.join || undefined} /></label>
+        <form className="pdx lgc" onSubmit={join} noValidate>
+          <h2>Join with a code</h2>
+          <p>Six letters and numbers, printed on your friend's ticket.</p>
+          <label className="lgc__in">
+            <span className="sr-only">Code from a friend</span>
+            <input value={code} autoCapitalize="characters" autoComplete="off" spellCheck="false" onChange={(e) => typeCode(e.target.value)} aria-invalid={!!err.join || undefined} />
+            {Array.from({ length: 6 }, (_, i) => <i key={i} aria-hidden="true" className={i === Math.min(code.length, 5) ? 'is-next' : ''}>{code[i] || ''}</i>)}
+          </label>
           {err.join && <p className="err" role="alert">{err.join}</p>}
-          <button type="submit" className="btn btn--secondary btn--block">Find the league</button>
+          <button type="submit" className="btn btn--secondary">Find the league</button>
         </form>
       </div>
-      <section className="pdx">
-        <header><h2>Your leagues</h2></header>
-        {err.list && <p className="err" role="alert">{err.list}</p>}
-        {list === null ? <div className="skel" style={{ height: 90 }} /> : list.length ? (
-          <ul className="lgl">{list.map((l) => <li key={l.code}><Link to={`/leagues/${l.code}`}><Users size={22} aria-hidden="true" /><span><b>{l.name}</b><small>{plural(l.members, 'fan')}, started by {l.owner}</small></span><ChevronRight size={20} aria-hidden="true" /></Link></li>)}</ul>
-        ) : <p className="pdx__none">None yet. Start one and send the code to your friends. Over calls and winner picks made after that count.</p>}
+      <section className="pdx lgs">
+        <h2>What scores points</h2>
+        <dl>
+          <div><dt className="num">10</dt><dd>Right range for an over</dd></div>
+          <div><dt className="num">3</dt><dd>One range off</dd></div>
+          <div><dt className="num">10</dt><dd>Winner picked before a real match starts</dd></div>
+          <div><dt className="num">5</dt><dd>Winner picked while it is live</dd></div>
+        </dl>
+        <p>Only calls made after the league starts count, so everyone begins level.</p>
       </section>
+    </div>
+  );
+}
+
+/** The invite, drawn as a match ticket. Without a code it shows where the code will be. */
+function Ticket({ name, owner, code, faint }) {
+  return (
+    <div className="tkt" aria-hidden={code ? undefined : true}>
+      <div className="tkt__a"><small>Friends league</small><b className={faint ? 'is-faint' : ''}>{name}</b><small>Started by {owner}</small></div>
+      <div className="tkt__b"><small>{code ? 'Code to join' : 'Your code goes here'}</small><span className="num">{Array.from({ length: 6 }, (_, i) => <i key={i}>{code?.[i] || ''}</i>)}</span></div>
     </div>
   );
 }
@@ -103,8 +143,9 @@ export function League({ code, overTick }) {
   return (
     <div className="page">
       <PageHeader title={league.name} sub={`${plural(league.members, 'fan')}, counting from ${fmtDate(new Date(league.createdAt).toISOString())}`} end={<Link to="/predict" className="btn btn--primary btn--sm">Call an over</Link>} />
+      <div className="lgd">
       <section className="pdx lgi">
-        <div><p>Code to join</p><b className="num">{league.code}</b></div>
+        <Ticket name={league.name} owner={mine ? 'you' : league.owner} code={league.code} />
         <ShareButton title="Invite friends" label="Invite friends" className="btn btn--primary" text={`Join my cricket league "${league.name}" on Krikbuzz. Code: ${league.code}`} path={`/leagues/${league.code}`} />
       </section>
       <section className="pdx">
@@ -117,6 +158,7 @@ export function League({ code, overTick }) {
         </ol>
         {table.length < 2 && <p className="pdx__none">Only you so far. Invite someone to play against.</p>}
       </section>
+      </div>
       <p className="note">Calls in any simulator match and winner picks on real matches both count. <button type="button" onClick={leave}>{mine ? 'Close this league' : 'Leave this league'}</button></p>
     </div>
   );

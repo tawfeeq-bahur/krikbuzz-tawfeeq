@@ -3,7 +3,13 @@
 // - A token-bucket budget (LLM_RPM) so free-tier rate limits are never hit; callers fall
 //   back to deterministic code paths when `chat` returns null.
 // - 'high' priority (moderation, Ask) may use the whole budget; 'low' priority
-//   (per-ball commentary) leaves a reserve so a busy feed never starves user-facing calls.
+//   (commentary) leaves a reserve so a busy feed never starves user-facing calls.
+// - The provider's own daily count (x-ratelimit headers) is respected the same way:
+//   commentary stops while 40% of the day is still left for fans' chat and questions.
+// - A 429 rests that model for as long as the provider asks, and the next preferred model
+//   takes over if there is one, since each model has its own limits.
+const DAY_RESERVE = 0.4;
+const MAX_REST = 60 * 60_000;
 export function createLlm(llm, log = console) {
   const enabled = !!(llm.apiKey && llm.baseUrl && llm.model);
   const capacity = Math.max(1, llm.rpm);
@@ -11,7 +17,10 @@ export function createLlm(llm, log = console) {
   let last = Date.now();
   let failures = 0;
   let cooldownUntil = 0;
-  const stats = { calls: 0, ok: 0, failed: 0, throttled: 0, lastError: null };
+  let usable = []; // models this key can use, best first
+  const resting = new Map(); // model -> time it may be asked again
+  let day = null; // { left, limit, at } for the current model, from its last reply
+  const stats = { calls: 0, ok: 0, failed: 0, throttled: 0, limited: 0, lastError: null };
   const base = String(llm.baseUrl || '').replace(/\/$/, '');
   let model = llm.model;
   let resolving = null;
@@ -23,6 +32,30 @@ export function createLlm(llm, log = console) {
     signal: AbortSignal.timeout(timeoutMs),
   });
 
+  const isResting = (id) => (resting.get(id) || 0) > Date.now();
+  function useModel(id) { if (id !== model) { model = id; day = null; } }
+  /** A 429: rest this model, and move to the next one that is not resting. */
+  function rest(ms) {
+    resting.set(model, Date.now() + ms);
+    const next = llm.pinned ? null : usable.find((id) => !isResting(id));
+    log.warn(`[llm] ${model} is at its limit, resting ${Math.round(ms / 1000)}s${next ? `, using ${next}` : ''}`);
+    if (next) useModel(next);
+  }
+  /** Back to the best model as soon as it has rested. */
+  function choose() {
+    if (llm.pinned) return !isResting(model);
+    const best = usable.find((id) => !isResting(id));
+    if (best) useModel(best);
+    return !isResting(model);
+  }
+  function note(headers) {
+    const left = Number(headers.get('x-ratelimit-remaining-requests') ?? NaN);
+    const limit = Number(headers.get('x-ratelimit-limit-requests') ?? NaN);
+    if (left >= 0 && limit > 0) day = { left, limit, at: Date.now() };
+  }
+  // The daily allowance refills steadily, so what is left grows back between replies.
+  const dayShare = () => (day ? Math.min(1, day.left / day.limit + (Date.now() - day.at) / 86_400_000) : 1);
+
   // Ask the provider which models this key can use and pick the first preferred one.
   // Runs once at start (unless LLM_MODEL pins a model) and again if the model disappears.
   async function resolveModel(reason) {
@@ -32,10 +65,11 @@ export function createLlm(llm, log = console) {
         const res = await fetch(`${base}/models`, { headers: { authorization: `Bearer ${llm.apiKey}` }, signal: AbortSignal.timeout(8000) });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const ids = ((await res.json())?.data || []).map((m) => String(m.id).replace(/^models\//, ''));
-        const usable = ids.filter((id) => !/whisper|tts|guard|embed|vision|audio|transcri|image|moderation|prompt-guard|compound|playai|orpheus/i.test(id));
-        const pick = (llm.prefer || []).find((id) => usable.includes(id)) || usable[0];
+        const open = ids.filter((id) => !/whisper|tts|guard|embed|vision|audio|transcri|image|moderation|prompt-guard|compound|playai|orpheus/i.test(id));
+        usable = (llm.prefer || []).filter((id) => open.includes(id));
+        const pick = usable.find((id) => !isResting(id)) || usable[0] || open[0];
         if (pick && pick !== model) log.info?.(`[llm] using model ${pick}${reason ? ` (${reason})` : ''}`);
-        if (pick) model = pick;
+        if (pick) useModel(pick);
       } catch (e) {
         log.warn(`[llm] could not list models: ${e.message}`);
       } finally {
@@ -56,10 +90,10 @@ export function createLlm(llm, log = console) {
     return true;
   }
 
-  async function chat({ system, user, maxTokens = 120, temperature = 0.7, priority = 'low', timeoutMs = llm.timeoutMs }) {
+  async function chat({ system, user, maxTokens = 120, temperature = 0.7, priority = 'low', timeoutMs = llm.timeoutMs, again = false }) {
     if (!enabled) return null;
-    if (Date.now() < cooldownUntil) { stats.throttled++; return null; }
-    if (!take(priority)) { stats.throttled++; return null; }
+    if (Date.now() < cooldownUntil || !choose()) { stats.throttled++; return null; }
+    if ((priority !== 'high' && dayShare() < DAY_RESERVE) || !take(priority)) { stats.throttled++; return null; }
     stats.calls++;
     await ready;
     try {
@@ -79,9 +113,15 @@ export function createLlm(llm, log = console) {
         if (/reasoning/i.test(t)) { noReasoningParam = true; delete body.reasoning_effort; res = await post(body, timeoutMs); }
         else res = new Response(t, { status: 400 });
       }
+      if (body.model === model) note(res.headers);
       if (res.status === 429) {
-        cooldownUntil = Date.now() + 20_000;
-        throw new Error('rate limited (429)');
+        const wait = Number(res.headers.get('retry-after'));
+        stats.limited++;
+        stats.lastError = 'rate limited (429)';
+        if (body.model === model) rest(Math.min(MAX_REST, wait > 0 ? wait * 1000 : 60_000));
+        // A fan is waiting on a high priority call: ask the model that took over, once.
+        if (priority === 'high' && !again && !isResting(model)) return chat({ system, user, maxTokens, temperature, priority, timeoutMs, again: true });
+        return null; // not a fault, so it does not trip the circuit breaker
       }
       if (!res.ok) {
         const body = (await res.text()).slice(0, 200);

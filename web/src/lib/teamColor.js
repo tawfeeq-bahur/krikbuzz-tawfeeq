@@ -29,6 +29,9 @@ export function ink(hex) {
   return `#${to(f(h + 1 / 3))}${to(f(h))}${to(f(h - 1 / 3))}`;
 }
 
+/** A fan's shirt colour: always the same for the same name. */
+export const kitColor = (name) => PALETTE[hash(String(name || '').toLowerCase()) % PALETTE.length];
+
 const hash = (s) => [...String(s || '')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 /** Colours aligned with `teams`. The two teams of a match never share one. */

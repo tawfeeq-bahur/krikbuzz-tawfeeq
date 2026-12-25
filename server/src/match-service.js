@@ -59,7 +59,7 @@ export function createMatchService({ store, pubsub, cfg, ai, push, log = console
   };
   const lastChat = new Map();
   async function sampleChat(m, ball) {
-    if (!sampleFans.length || !(ai?.useAi ? ai.useAi(m.meta.id) : m.meta.id === 'demo')) return;
+    if (!sampleFans.length || !(ai?.lively ? ai.lively(m.meta.id) : m.meta.id === 'demo')) return;
     const kind = ball.endOfInnings && !ball.endOfMatch ? 'innings' : ball.isWicket ? 'wicket' : ball.isSix ? 'six' : ball.isFour ? 'four' : null;
     if (!kind || Math.random() > 0.5 || Date.now() - (lastChat.get(m.meta.id) || 0) < 15_000) return;
     lastChat.set(m.meta.id, Date.now());
@@ -75,7 +75,7 @@ export function createMatchService({ store, pubsub, cfg, ai, push, log = console
 
   /** Sample fans call the next over on matches someone is watching (and the main demo). */
   async function samplePicks(m) {
-    if (!sampleFans.length || !(ai?.useAi ? ai.useAi(m.meta.id) : m.meta.id === 'demo')) return;
+    if (!sampleFans.length || !(ai?.lively ? ai.lively(m.meta.id) : m.meta.id === 'demo')) return;
     if (m.state.status === 'complete') return;
     const next = nextPredictableOver(m.state);
     if (next.cycle !== m.state.cycle) return;

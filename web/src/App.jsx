@@ -12,14 +12,13 @@ import { useDemoMatches } from './hooks/useDemoMatches.js';
 import { useRoute, Link, navigate } from './router.jsx';
 import { realView, demoView, demoRow } from './lib/match.js';
 import { didCall } from './lib/calls.js';
-import { initials } from './lib/format.js';
 import AuthDialog from './components/AuthDialog.jsx';
 import NamePrompt from './components/NamePrompt.jsx';
-import { Logo, useToast } from './components/ui.jsx';
+import { Avatar, Logo, useToast } from './components/ui.jsx';
 import { AskFab, openAsk } from './components/AskKrik.jsx';
 import Stats from './pages/Stats.jsx';
 import Welcome from './pages/Welcome.jsx';
-import Matches from './pages/Matches.jsx';
+import Matches, { matchesUrl } from './pages/Matches.jsx';
 import Scorecard from './pages/Scorecard.jsx';
 import Predict from './pages/Predict.jsx';
 import ChatPage from './pages/ChatPage.jsx';
@@ -226,6 +225,11 @@ export default function App() {
     document.addEventListener('keydown', key);
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', key); };
   }, [menu]);
+  // On the match list the top search filters as you type, and follows the page's own filter.
+  const searchRef = useRef(null);
+  const onList = p[0] === 'matches' && p.length === 1;
+  const listQ = onList ? route.query.get('q') || '' : '';
+  useEffect(() => { if (searchRef.current && searchRef.current.value !== listQ) searchRef.current.value = listQ; }, [listQ, route.path]);
   useEffect(() => { document.title = `${TITLES[p[0] || ''] || 'Krikbuzz'} | Krikbuzz Live`; }, [route.path]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const needsChoice = route.path === '/welcome' || (mode === 'live' && (!user || isGuest) && !['reset', 'leagues', 'results', 'privacy'].includes(p[0]));
@@ -261,7 +265,7 @@ export default function App() {
     else if (p[0] === 'reset' && p.length === 1) page = <Reset />;
     else if (p[0] === 'privacy' && p.length === 1) page = <Privacy />;
     else if (p[0] === 'leaderboard' && p.length === 1) page = <Leaderboard overTick={overTick} mode={mode} query={route.query} demoId={demoId} m={m} views={views} openMatch={openMatch} onSwitchMode={ctx.onSwitchMode} />;
-    else if (p[0] === 'profile' && p.length === 1) page = <Profile mode={mode} />;
+    else if (p[0] === 'profile' && p.length === 1) page = <Profile match={m.match} />;
     else if (p[0] === 'stats' && p.length === 1) page = <Stats mode={mode} />;
     else if (p[0] === 'notifications' && p.length === 1) page = <Notifications mode={mode} />;
     else if (p[0] === 'settings' && p.length === 1) page = <Settings mode={mode} onSwitchMode={() => navigate('/welcome')} />;
@@ -273,7 +277,7 @@ export default function App() {
   const go = (to) => { setMenu(false); navigate(to); };
   const tab = currentTab(p);
   const title = TITLES[p[0] || ''] || 'Krikbuzz';
-  const search = (e) => { e.preventDefault(); const q = new FormData(e.currentTarget).get('q')?.toString().trim(); navigate(q ? `/matches?q=${encodeURIComponent(q)}` : '/matches'); };
+  const search = (e) => { e.preventDefault(); navigate(matchesUrl({ q: searchRef.current.value, f: onList ? route.query.get('f') : null })); };
   const conn = mode === 'demo'
     ? (m.conn === 'live' ? <span className="cchip cchip--ok"><span className="dot" />Live{m.viewers ? <span className="cchip__x num">{m.viewers.toLocaleString()} watching</span> : null}</span>
       : m.conn === 'offline' ? <span className="cchip cchip--off"><CloudOff size={13} aria-hidden="true" />Offline</span>
@@ -310,7 +314,7 @@ export default function App() {
             <p className="source__note">{mode === 'demo' ? 'Real team names, made-up players, a ball every few seconds.' : 'Official scores from CricketData.org.'}</p>
           </div>
           {user ? (
-            <Link to="/profile" className="me"><span className="avatar">{initials(user.name)}</span><span className="me__t"><b>{user.name}</b><small>{isGuest ? 'Simulator guest' : user.role === 'admin' ? 'Admin' : 'Fan'}</small></span><ChevronRight size={16} aria-hidden="true" /></Link>
+            <Link to="/profile" className="me"><Avatar name={user.name} /><span className="me__t"><b>{user.name}</b><small>{isGuest ? 'Simulator guest' : user.role === 'admin' ? 'Admin' : 'Fan'}</small></span><ChevronRight size={16} aria-hidden="true" /></Link>
           ) : (
             <button type="button" className="btn btn--secondary btn--block" onClick={() => openAuth('login')}>Sign in</button>
           )}
@@ -323,7 +327,7 @@ export default function App() {
           <p className="top__title">{title}</p>
           <form className="top__search" role="search" onSubmit={search}>
             <Search size={16} aria-hidden="true" />
-            <input name="q" type="search" placeholder="Search teams, leagues, matches" aria-label="Search matches" />
+            <input name="q" type="search" ref={searchRef} placeholder="Search teams, leagues, matches" aria-label="Search matches" onChange={(e) => onList && navigate(matchesUrl({ q: e.target.value, f: route.query.get('f') }), { replace: true })} />
           </form>
           <div className="top__end">
             {conn}
@@ -334,10 +338,10 @@ export default function App() {
             </Link>
             {user ? (
               <div className="acct">
-                <button type="button" className="avatarbtn" onClick={() => setMenu((x) => !x)} aria-haspopup="menu" aria-expanded={menu} aria-label={`Account menu for ${user.name}`}><span className="avatar">{initials(user.name)}</span></button>
+                <button type="button" className="avatarbtn" onClick={() => setMenu((x) => !x)} aria-haspopup="menu" aria-expanded={menu} aria-label={`Account menu for ${user.name}`}><Avatar name={user.name} /></button>
                 {menu && (
                   <div className="menu" role="menu">
-                    <div className="menu__who"><b>{user.name}</b><small>{isGuest ? 'Simulator guest' : user.email}</small></div>
+                    <div className="menu__who"><Avatar name={user.name} size="md" /><b>{user.name}</b><small>{isGuest ? 'Simulator guest' : user.email}</small></div>
                     {isGuest && <button type="button" className="menu__item" role="menuitem" onClick={() => { setMenu(false); openAuth('signup'); }}><User size={17} aria-hidden="true" />Create an account</button>}
                     <button type="button" className="menu__item" role="menuitem" autoFocus onClick={() => go('/profile')}><User size={17} aria-hidden="true" />Profile</button>
                     <button type="button" className="menu__item" role="menuitem" onClick={() => go('/stats')}><LineChart size={17} aria-hidden="true" />Statistics</button>
@@ -377,7 +381,7 @@ export default function App() {
         </main>
       </div>
 
-      <AskFab v={v} page={p[0] || 'home'} mode={mode} button={false} />
+      <AskFab v={v} button={false} />
       <Tour user={user} home={p.length === 0} />
       <nav className="tabs" aria-label="Sections">
         {TABS.map((n) => (

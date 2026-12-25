@@ -43,12 +43,13 @@ export async function createApp(cfg, log = console) {
   const limiter = createRateLimiter(pubsub.redis);
   const llm = createLlm(cfg.llm, log);
   const publish = (matchId, msg) => pubsub.publish(matchId, msg);
-  // The LLM budget is small and shared: spend it on the main demo and on matches a fan
-  // has open. Unwatched matches get the instant template lines.
+  // The LLM budget is small and shared: spend it only on matches a fan has open.
+  // The others, the main demo too, get the instant template lines.
   let hub = null;
-  const useAi = (id) => id === 'demo' || !!hub?.watching(id);
+  const useAi = (id) => !!hub?.watching(id);
   const ai = {
     useAi,
+    lively: (id) => id === 'demo' || useAi(id), // where sample fans play and chat
     commentator: createCommentator({ llm, store, publish, log, useAi }),
     moderate: createModerator({ llm, log }),
     ask: createAsker({ llm, log }),
@@ -399,7 +400,14 @@ export async function createApp(cfg, log = console) {
     if (!l) throw httpError(404, 'not_found', 'No league has that code');
     return l;
   };
-  api.get('/leagues', auth.required, wrap(async (req, res) => res.json({ leagues: (await store.userLeagues(req.user.id)).map(leagueView) })));
+  api.get('/leagues', auth.required, wrap(async (req, res) => {
+    const leagues = await Promise.all((await store.userLeagues(req.user.id)).map(async (l) => {
+      const rows = await store.leagueTable(l.code, Number(l.created_at));
+      const i = rows.findIndex((r) => Number(r.user_id) === Number(req.user.id));
+      return { ...leagueView(l), rank: i + 1, points: Number(rows[i]?.points || 0) };
+    }));
+    res.json({ leagues });
+  }));
   api.post('/leagues', auth.required, wrap(async (req, res) => {
     const name = String(req.body?.name || '').trim().replace(/\s+/g, ' ');
     if (name.length < 2 || name.length > 40) throw httpError(400, 'invalid_name', 'League name must be 2-40 characters');

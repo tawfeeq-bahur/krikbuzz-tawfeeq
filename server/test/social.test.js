@@ -39,6 +39,8 @@ test('a league: make, preview, join, table from the day it began, leave', async 
   let t;
   for (let i = 0; i < 40; i++) { t = (await s.req('GET', `/api/leagues/${code}`, { token: a.token })).body; if (t.table[0].points) break; await new Promise((r) => setTimeout(r, 25)); }
   assert.deepEqual(t.table.map((r) => [r.rank, r.name, r.points]), [[1, 'Bala', 10], [2, 'Asha', 0]]);
+  const mine = (await s.req('GET', '/api/leagues', { token: a.token })).body.leagues[0];
+  assert.equal(mine.rank, t.table.find((r) => r.userId === a.user.id).rank, 'the list says where you stand');
   await s.req('POST', `/api/leagues/${code}/leave`, { token: b.token });
   assert.equal((await s.req('GET', `/api/leagues/${code}`)).body.league.members, 1);
   await s.req('POST', `/api/leagues/${code}/leave`, { token: a.token });

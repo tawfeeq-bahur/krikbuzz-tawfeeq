@@ -52,7 +52,7 @@ Development with hot reload: `npm run dev:server` and `npm run dev:web` (Vite on
 ## Tests
 
 ```bash
-npm test                                   # 104 tests: contract, accounts, leagues, unit, AI guardrails, 2-instance cluster
+npm test                                   # 108 tests: contract, accounts, leagues, unit, AI guardrails, 2-instance cluster
 TEST_DATABASE_URL=postgres://... npm test  # the same suite against Postgres
 npm run loadtest -- http://localhost:8080 50 30   # 50 WebSocket clients, drop half, reconnect with since
 ```
@@ -169,6 +169,7 @@ scripts/loadtest.mjs  N-client fan-out + reconnect test against any URL
 - **Refuse rather than guess.** Predictions ("who will win"), career stats, weather, other matches are refused up front; the model is told to set `answerable:false` when the facts don't contain the answer.
 - **Numeric grounding guard.** Every number in a model's output must exist in the data it was given (`server/src/ai/guard.js`). If not — an invented "73% chance", "98 metres", "his 3rd six" — the output is discarded: commentary falls back to a template line, Ask returns a refusal, the summary falls back to computed highlights. `ai.test.js` proves each case against a fake model.
 - **Never blocks.** Hard timeouts, a request budget (`LLM_RPM`) that keeps a reserve for user-facing calls, and a circuit breaker after repeated failures.
+- **Fits a free key.** The model writes commentary for wickets, sixes and innings ends on matches someone is watching; other balls get a template line. Commentary stops while 40% of the provider's daily allowance is left, so chat moderation and Ask keep working. After a 429 that model rests for as long as the provider asks and the next one takes over.
 
 ### What breaks first at 100,000 fans?
 

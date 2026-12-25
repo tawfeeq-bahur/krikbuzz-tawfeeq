@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Search, RotateCw, Globe2, ChevronRight, ChevronDown, KeyRound, X, CalendarDays, MapPin, Trophy, Radio } from 'lucide-react';
+import { Search, RotateCw, Globe2, ChevronRight, ChevronDown, KeyRound, X, Trophy, Radio } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { api } from '../api.js';
 import { Avatar } from '../components/ui.jsx';
@@ -7,7 +7,7 @@ import { winEstimate, projectedTotal } from '../lib/match.js';
 import { teamColors } from '../lib/teamColor.js';
 import { navigate } from '../router.jsx';
 import { usePrefs } from '../hooks/usePrefs.jsx';
-import { Empty, TeamLogo, StatusPill } from '../components/ui.jsx';
+import { Empty, TeamLogo } from '../components/ui.jsx';
 import { scoreOf } from '../components/match.jsx';
 import { LeagueMark } from '../components/crest.jsx';
 import { ago, fmtDay, fmtClock } from '../lib/format.js';
@@ -16,9 +16,23 @@ const FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'live', label: 'Live' },
   { id: 'upcoming', label: 'Upcoming' },
-  { id: 'result', label: 'Completed' },
+  { id: 'result', label: 'Results' },
   { id: 'following', label: 'Following' },
 ];
+
+/** The list's address, so a search or filter survives a refresh and can be shared. */
+export function matchesUrl({ q, f }) {
+  const s = new URLSearchParams();
+  if (f && f !== 'all') s.set('f', f);
+  if (q?.trim()) s.set('q', q.trimStart());
+  return `/matches${s.size ? `?${s}` : ''}`;
+}
+
+/** Re-renders every half minute so countdowns stay right. */
+function useTick(on) {
+  const [, set] = useState(0);
+  useEffect(() => { if (!on) return undefined; const t = setInterval(() => set((n) => n + 1), 30_000); return () => clearInterval(t); }, [on]);
+}
 
 function startsIn(at) {
   const ms = Date.parse(at || 0) - Date.now();
@@ -29,40 +43,82 @@ function startsIn(at) {
   return `Starts in ${h ? `${h}h ` : ''}${m}m`;
 }
 
-/** One match as a card: league and number, both sides with scores, the state of play, one action. */
-function MatchTile({ v, onOpen, selected }) {
+const inningsText = (t) => (t.innings?.length > 1 ? t.innings.map(scoreOf).join(' & ') : t.score ? scoreOf(t.score) : null);
+/** Feeds call a match live before its first score arrives, with the old start time as its status. */
+const liveLine = (v) => (v.line && !/^match (starts|yet)/i.test(v.line) ? v.line : v.teams.some((t) => t.score) ? 'In progress' : 'Waiting for the first score');
+const wonBy = (v, t) => v.state === 'result' && (v.status || '').toLowerCase().startsWith(t.name.toLowerCase());
+
+/** "MSS won by 68 runs": the full name is already on the line. */
+const resultLine = (v) => { const w = v.teams.find((t) => wonBy(v, t)); return w?.short ? w.short + v.status.slice(w.name.length) : v.status || 'Match over'; };
+
+/** One match on one line: when, the two sides face to face, and how it stands. */
+function Fixture({ v, onOpen, selected }) {
   const live = v.state === 'live';
-  const label = 'View';
+  const next = v.state === 'upcoming';
+  const decided = v.teams.some((t) => wonBy(v, t));
+  const soon = next && Date.parse(v.startsAt || 0) - Date.now() < 24 * 3_600_000;
   const side = (t, i) => {
-    const sc = t.innings?.length > 1 ? t.innings.map(scoreOf).join(' & ') : t.score ? scoreOf(t.score) : null;
-    const ov = t.innings?.length <= 1 && t.score?.overs !== null && t.score?.overs !== undefined ? t.score.overs : null;
-    const bat = live && v.batIdx === i;
+    const sc = inningsText(t);
     return (
-      <span className={`mt__team ${bat ? 'is-bat' : ''}`}>
+      <span className={`fx__t ${live && v.batIdx === i ? 'is-bat' : ''} ${decided && !wonBy(v, t) ? 'is-lost' : ''}`}>
         <TeamLogo team={t} size={36} />
-        <span className="mt__name"><b>{t.name}</b><small>{t.short || ''}{bat ? ', batting' : ''}</small></span>
-        {v.state === 'upcoming' ? <span className="mt__score mt__score--none">-</span>
-          : sc ? <span className="mt__score num"><b>{sc}</b>{ov !== null && <small>{ov} ov</small>}</span>
-            : <span className="mt__score mt__score--none">Yet to bat</span>}
+        <b className="fx__n">{t.name}</b>
+        {sc ? <b className="fx__s num">{sc}</b> : live && v.batIdx >= 0 ? <small className="fx__s">Yet to bat</small> : null}
       </span>
     );
   };
+  const overs = live && v.overs ? `${v.overs} ov` : '';
   return (
-    <article className={`mt mt--${v.state} ${selected ? 'is-sel' : ''}`} onClick={(e) => { if (!e.target.closest('button')) onOpen(v); }}>
-      <header className="mt__top">
-        <span className="mt__league">{v.league || v.series || v.name}{v.matchNo ? `, Match ${v.matchNo}` : ''}</span>
-        <StatusPill state={v.state} />
-      </header>
-      <div className="mt__teams">{side(v.teams[0], 0)}{side(v.teams[1], 1)}</div>
-      <p className="mt__line">
-        {live ? (v.line || (v.batIdx >= 0 ? `${v.teams[v.batIdx].short} batting` : 'In progress'))
-          : v.state === 'upcoming' ? startsIn(v.startsAt) : (v.status || 'Match over')}
-      </p>
-      <footer className="mt__foot">
-        <span>{v.state === 'upcoming' ? <><CalendarDays size={13} aria-hidden="true" />{fmtDay(v.startsAt)}, {fmtClock(v.startsAt)}</> : v.venue ? <><MapPin size={13} aria-hidden="true" />{v.venue.split(',')[0]}</> : v.format || ''}</span>
-        <button type="button" className="btn btn--sm btn--secondary" onClick={() => onOpen(v)} aria-label={`${label}: ${v.teams[0].name} v ${v.teams[1].name}`}>{label}</button>
-      </footer>
-    </article>
+    <li>
+      <button type="button" className={`fx fx--${v.state}`} aria-haspopup="dialog" aria-pressed={selected} onClick={() => onOpen(v)}>
+        <span className="fx__w num">
+          {live ? <><b>Live</b><small>{overs}</small></> : v.startsAt ? <><b>{fmtClock(v.startsAt)}</b>{soon && <small>{startsIn(v.startsAt).replace('Starts in', 'in')}</small>}</> : <b>Finished</b>}
+        </span>
+        {side(v.teams[0], 0)}
+        <i className="fx__v" aria-hidden="true">v</i>
+        {side(v.teams[1], 1)}
+        <span className="fx__i">
+          {!next && <b>{live ? liveLine(v) : resultLine(v)}</b>}
+          <small>{v.kind === 'demo' ? `Match ${v.matchNo}${v.venue ? `, ${v.venue.split(',')[0]}` : ''}` : v.series || v.name}</small>
+          {next && v.venue && <small>{v.venue.split(',')[0]}</small>}
+        </span>
+        <ChevronRight size={18} aria-hidden="true" className="fx__go" />
+      </button>
+    </li>
+  );
+}
+
+/** Fixtures under the day they are played. Simulated matches have no date, so they stay together. */
+function Days({ list, ...rest }) {
+  const days = new Map();
+  for (const v of list) { const d = v.state === 'live' ? '' : fmtDay(v.startsAt); if (!days.has(d)) days.set(d, []); days.get(d).push(v); }
+  return [...days].map(([d, xs]) => (
+    <div key={d || 'now'} className="fxs">
+      {d && <h3>{d}</h3>}
+      <ul>{xs.map((v) => <Fixture key={v.id} v={v} selected={v.id === rest.selId} onOpen={rest.onOpen} />)}</ul>
+    </div>
+  ));
+}
+
+/** The match to look at first: one that is on now, or the next to start. */
+function Lead({ v, onOpen, onPick }) {
+  const live = v.state === 'live';
+  const ms = Date.parse(v.startsAt || 0) - Date.now();
+  const h = Math.floor(ms / 3_600_000); const m = Math.floor((ms % 3_600_000) / 60_000);
+  const side = (t) => <div className="lead__t"><TeamLogo team={t} size={72} /><b>{t.name}</b>{live && inningsText(t) && <span className="num">{inningsText(t)}</span>}</div>;
+  return (
+    <section className="lead" aria-label={live ? 'On now' : 'Next match'}>
+      {side(v.teams[0])}
+      <div className="lead__m">
+        <p>{live ? 'On now' : 'Next match'}</p>
+        {live ? <strong>{liveLine(v)}</strong>
+          : ms > 0 && h < 48 ? <span className="lead__c num" role="img" aria-label={startsIn(v.startsAt)}><b>{h}</b><small>hr</small><b>{String(m).padStart(2, '0')}</b><small>min</small></span>
+            : <strong>{fmtDay(v.startsAt)}, {fmtClock(v.startsAt)}</strong>}
+        <p>{v.series}{v.venue ? `, ${v.venue.split(',')[0]}` : ''}</p>
+        <div className="lead__a"><button type="button" className="btn btn--primary" onClick={onPick}>Pick the winner</button><button type="button" className="btn btn--secondary" onClick={() => onOpen(v)}>Match details</button></div>
+      </div>
+      {side(v.teams[1])}
+    </section>
   );
 }
 
@@ -177,13 +233,14 @@ function MatchDrawer({ v, demo, onClose, onOpen }) {
 }
 
 export default function Matches({ mode, views, demoViews, real, query, openMatch, openDemo, onSwitchMode }) {
-  const [q, setQ] = useState(() => query?.get('q') || '');
-  useEffect(() => { const x = query?.get('q'); if (x !== null && x !== undefined) setQ(x); }, [query?.get('q')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const q = query.get('q') || '';
   const { isFollowing } = usePrefs();
   const demo = mode === 'demo';
   const all = demo ? demoViews : views;
   const f = FILTERS.some((x) => x.id === query.get('f')) ? query.get('f') : 'all';
-  const setF = (id) => navigate(id === 'all' ? '/matches' : `/matches?f=${id}`, { replace: true });
+  const setF = (id) => navigate(matchesUrl({ q, f: id }), { replace: true });
+  const setQ = (x) => navigate(matchesUrl({ q: x, f }), { replace: true });
+  useTick(!demo);
   const open = (x, to) => (demo ? openDemo(x.id, to) : openMatch(x.id, to));
   const [selId, setSelId] = useState(null);
   const sel = all.find((x) => x.id === selId) || null;
@@ -200,14 +257,15 @@ export default function Matches({ mode, views, demoViews, real, query, openMatch
   const found = (x) => !term || `${x.name} ${x.series} ${x.league || ''} ${x.venue} ${x.teams.map((t) => `${t.name} ${t.short}`).join(' ')}`.toLowerCase().includes(term);
   const shown = useMemo(() => all.filter((x) => (f === 'all' ? true : f === 'following' ? x.teams.some((t) => isFollowing(t.name)) : x.state === f)).filter(found), [all, f, q, isFollowing]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const after = shown;
+  const lead = !demo && f === 'all' && !term && shown[0]?.state !== 'result' ? shown.find((x) => x.state === 'live' && x.target) || shown[0] : null;
+  const after = lead ? shown.filter((x) => x !== lead) : shown;
 
   // Demo: group the rest by league, so the league name is what you scan for.
   // Live data: live, then upcoming, then results.
   const groups = demo
     ? [...new Set(after.map((x) => x.league))].map((l) => [l, after.filter((x) => x.league === l)])
     : f === 'all'
-      ? [['Live now', after.filter((x) => x.state === 'live')], ['Upcoming', after.filter((x) => x.state === 'upcoming')], ['Completed', after.filter((x) => x.state === 'result')]]
+      ? [['Live now', after.filter((x) => x.state === 'live')], ['Upcoming', after.filter((x) => x.state === 'upcoming')], ['Results', after.filter((x) => x.state === 'result')]]
       : [[null, after]];
 
   // Phones start with one section open, so the page is a list of leagues and not an endless scroll.
@@ -226,7 +284,7 @@ export default function Matches({ mode, views, demoViews, real, query, openMatch
       <header className="ph">
         <div className="ph__txt">
           <h1>Pick a match</h1>
-          <p>{demo ? `${demoViews.length || ''} simulated matches across ${leagues.length || 4} leagues. Open one to see the score, make a call, then watch it.` : `Live matches, fixtures and results${updated ? `, ${updated}` : ''}`}</p>
+          <p>{demo ? `${demoViews.length || ''} simulated matches across ${leagues.length || 4} leagues. Open one to see the score, make a call, then watch it.` : `Live matches, fixtures and results${updated ? `. ${updated}` : ''}`}</p>
         </div>
         {!demo && real.data?.configured && <div className="ph__end"><button type="button" className="btn btn--secondary btn--sm" onClick={() => real.refresh()}><RotateCw size={15} className={real.loading ? 'spin' : ''} aria-hidden="true" />Refresh</button></div>}
       </header>
@@ -237,11 +295,10 @@ export default function Matches({ mode, views, demoViews, real, query, openMatch
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={demo ? 'Team, league or ground' : 'Team or series'} aria-label="Search matches" />
           {q && <button type="button" className="iconbtn iconbtn--sm" onClick={() => setQ('')} aria-label="Clear search"><X size={16} aria-hidden="true" /></button>}
         </label>
-        <div className="utabs" role="tablist" aria-label="Filter matches">
-          {FILTERS.filter((x) => (x.id !== 'following' || counts.following > 0 || f === 'following') && (x.id === 'all' || counts[x.id] > 0 || f === x.id || !demo)).map((x) => (
-            <button key={x.id} type="button" role="tab" aria-selected={f === x.id} className="utabs__t" onClick={() => setF(x.id)}>
-              {x.label}<span className="utabs__n num">{counts[x.id]}</span>
-            </button>
+        {q && <p className="mx__q">Showing matches for <b>{q.trim()}</b><button type="button" className="tbtn" onClick={() => setQ('')}>Clear</button></p>}
+        <div className="mxf" role="tablist" aria-label="Filter matches">
+          {FILTERS.filter((x) => x.id !== 'following' || counts.following > 0 || f === 'following').filter((x) => !demo || x.id !== 'upcoming' || counts.upcoming > 0 || f === x.id).map((x) => (
+            <button key={x.id} type="button" role="tab" aria-selected={f === x.id} onClick={() => setF(x.id)}><b className="num">{counts[x.id]}</b><span>{x.label}</span></button>
           ))}
         </div>
       </div>
@@ -252,6 +309,7 @@ export default function Matches({ mode, views, demoViews, real, query, openMatch
 
       {ready && (
         <>
+          {lead && <Lead v={lead} onOpen={() => setSelId(lead.id)} onPick={() => navigate('/predict')} />}
           {groups.filter(([, list]) => list.length).map(([title, list]) => (
             <section key={title || 'all'} className="mx__sec" aria-label={title || 'Matches'}>
               {title && (
@@ -262,7 +320,7 @@ export default function Matches({ mode, views, demoViews, real, query, openMatch
                   <ChevronDown size={22} aria-hidden="true" />
                 </button></header>
               )}
-              {isOpen(title) && <div className="mx__grid">{list.map((x) => <MatchTile key={x.id} v={x} selected={x.id === selId} onOpen={() => setSelId(x.id)} />)}</div>}
+              {isOpen(title) && <Days list={list} selId={selId} onOpen={(x) => setSelId(x.id)} />}
             </section>
           ))}
 

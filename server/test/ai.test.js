@@ -162,3 +162,76 @@ describe('model selection', () => {
     } finally { srv.closeAllConnections(); srv.close(); }
   });
 });
+
+describe('living inside a free plan', () => {
+  // A provider with two models. `limits[model]` sets the status and headers it answers with.
+  async function provider(limits, run, opts = {}) {
+    const asked = [];
+    const srv = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', (c) => { body += c; });
+      req.on('end', () => {
+        if (req.url.endsWith('/models')) return res.end(JSON.stringify({ data: [{ id: 'big' }, { id: 'small' }] }));
+        const m = JSON.parse(body).model;
+        asked.push(m);
+        const l = limits[m] || {};
+        res.writeHead(l.status || 200, { 'content-type': 'application/json', ...l.headers });
+        res.end(JSON.stringify({ choices: [{ message: { content: `from ${m}` } }] }));
+      });
+    });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const x = createLlm({ apiKey: 'k', baseUrl: `http://127.0.0.1:${srv.address().port}/v1`, model: 'big', prefer: ['big', 'small'], timeoutMs: 500, rpm: 1000, ...opts }, quiet);
+    try { await x.ready; await run(x, asked); } finally { srv.closeAllConnections(); srv.close(); }
+  }
+  const low = { system: 's', user: 'u' };
+  const high = { ...low, priority: 'high' };
+
+  test('a 429 rests that model for as long as it asks; the next one takes over, then the best returns', async () => {
+    const limits = { big: { status: 429, headers: { 'retry-after': '0.3' } } };
+    await provider(limits, async (x, asked) => {
+      assert.equal(await x.chat(high), 'from small', 'a waiting fan gets an answer from the next model');
+      assert.equal(await x.chat(low), 'from small');
+      assert.deepEqual(asked, ['big', 'small', 'small'], 'the limited model is left alone');
+      limits.big = {};
+      await new Promise((r) => setTimeout(r, 350));
+      assert.equal(await x.chat(low), 'from big');
+    });
+  });
+
+  test('every model at its limit: nothing more is sent, and it is not counted as a fault', async () => {
+    const limited = { status: 429, headers: { 'retry-after': '30' } };
+    await provider({ big: limited, small: limited }, async (x, asked) => {
+      for (let i = 0; i < 20; i++) assert.equal(await x.chat(high), null);
+      assert.equal(asked.length, 2);
+      assert.equal(x.stats().failed, 0);
+      assert.equal(x.stats().limited, 2);
+    });
+  });
+
+  test('commentary stops while part of the day is left for fans', async () => {
+    await provider({ big: { headers: { 'x-ratelimit-limit-requests': '1000', 'x-ratelimit-remaining-requests': '390' } } }, async (x, asked) => {
+      assert.equal(await x.chat(low), 'from big');
+      assert.equal(await x.chat(low), null, 'below 40% of the day');
+      assert.equal(await x.chat(high), 'from big', 'moderation and Ask still work');
+      assert.equal(asked.length, 2);
+    });
+  });
+
+  test('only wickets, sixes and innings ends on a watched match reach the model', async () => {
+    let calls = 0;
+    const lines = [];
+    const fake = { chat: async () => { calls++; return null; } };
+    let watched = true;
+    const c = createCommentator({ llm: fake, store: { setCommentary: async () => {} }, publish: async (_id, m) => lines.push(m), log: quiet, useAi: () => watched });
+    const base = sampleBall().ball;
+    const send = async (x) => { c.enqueue({ ...base, isSix: false, isFour: false, isWicket: false, endOfInnings: false, ...x }); await new Promise((r) => setTimeout(r, 5)); };
+    await send({ runs: 1 }); await send({ isFour: true }); await send({ endOfOver: true });
+    assert.equal(calls, 0);
+    await send({ isSix: true }); await send({ isWicket: true }); await send({ endOfInnings: true });
+    assert.equal(calls, 3);
+    watched = false;
+    await send({ isWicket: true });
+    assert.equal(calls, 3);
+    assert.equal(lines.length, 7, 'every ball still gets a line');
+  });
+});

@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useState } from 'react';
 import { CheckCircle2, AlertTriangle, XCircle, Info, ChevronLeft } from 'lucide-react';
 import { Link } from '../router.jsx';
 import { initials } from '../lib/format.js';
+import { kitColor } from '../lib/teamColor.js';
 import { teamArt } from '../lib/flags.js';
 import { Crest, isDemoTeam } from './crest.jsx';
 
@@ -72,8 +73,18 @@ export function TeamLogo({ team, size = 32 }) {
   );
 }
 
+/** A fan's cricket shirt: their initials on a colour that comes from their name. */
 export function Avatar({ name = '?', size }) {
-  return <span className={`avatar ${size ? `avatar--${size}` : ''}`} aria-hidden="true">{initials(name)}</span>;
+  const t = initials(name);
+  return (
+    <span className={`avatar kit ${size ? `avatar--${size}` : ''}`} aria-hidden="true">
+      <svg viewBox="0 0 40 40" style={{ color: kitColor(name) }}>
+        <path fill="currentColor" d="M13.2 4 3.4 8.6a1.6 1.6 0 0 0-.9 1.9l2.2 7.7a1.4 1.4 0 0 0 1.8.9L10 18v17a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V18l3.500 1.100a1.400 1.400 0 0 0 1.800-.9l2.200-7.700a1.600 1.600 0 0 0-.9-1.900L26.800 4c-1.200 2.900-3.700 4.500-6.800 4.500S14.400 6.900 13.200 4Z" />
+        <path fill="none" stroke="#fff" strokeOpacity=".75" strokeWidth="1.400" d="M12.200 4.500c1.200 3.700 4.200 5.900 7.800 5.900s6.600-2.200 7.800-5.900" />
+        <text x="20" y="27.500" textAnchor="middle" fill="#fff" fontSize={t.length > 1 ? 11.5 : 15} fontWeight="750">{t}</text>
+      </svg>
+    </span>
+  );
 }
 
 export function Toggle({ id, label, hint, checked, onChange }) {

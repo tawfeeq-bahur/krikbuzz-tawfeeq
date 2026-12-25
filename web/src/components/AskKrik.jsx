@@ -6,35 +6,49 @@ import { createPortal } from 'react-dom';
 import { Send, X, Mic, Square, Volume2, Sparkles } from 'lucide-react';
 import { api } from '../api.js';
 import { summarise, battingAnswer, estimateAnswer } from '../lib/match.js';
-import { SourceChips, MatchSwitch } from './match.jsx';
+import { SourceChips } from './match.jsx';
+import { TeamLogo } from './ui.jsx';
+import { Link } from '../router.jsx';
 
 const Speech = typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
 
-function promptsFor(v, page) {
+const Q = {
+  summary: { q: 'Summarise this match', local: 'summary' },
+  batting: { q: 'Who is batting?', local: 'batting' },
+  estimate: { q: 'Who is likely to win?', local: 'estimate' },
+  top: { q: 'Who is the top scorer?' },
+  bowler: { q: 'Who is the best bowler?' },
+  rate: { q: 'What is the required rate?' },
+  sixes: { q: 'How many sixes so far?' },
+  where: { q: 'Where is it being played?' },
+  when: { q: 'When does it start?' },
+};
+
+/** Questions this match can answer now, under what they are about. */
+function questionsFor(v) {
   if (!v) return [];
+  if (v.state === 'upcoming') return [['Before the start', [Q.summary, Q.when, Q.where]]];
   const live = v.state === 'live';
-  const started = v.state !== 'upcoming';
-  const all = {
-    summary: { q: 'Summarise this match', local: 'summary' },
-    batting: { q: 'Who is batting?', local: 'batting' },
-    estimate: { q: 'Who is likely to win?', local: 'estimate' },
-    top: { q: 'Who is the top scorer?' },
-    bowler: { q: 'Who is the best bowler?' },
-    rate: { q: 'What is the required rate?' },
-    sixes: { q: 'How many sixes so far?' },
-    where: { q: 'Where is it being played?' },
-    when: { q: 'When does it start?' },
-  };
-  if (!started) return [all.summary, all.where, all.when];
-  const order = page === 'scorecard' ? ['top', 'bowler', 'summary', 'estimate', 'sixes']
-    : page === 'predict' ? ['estimate', 'summary', 'rate', 'top']
-      : ['summary', live ? 'batting' : 'top', 'estimate', 'top', 'bowler'];
-  const list = [...new Set(order)].map((k) => all[k]).filter((p) => p && (live || p.local !== 'batting'));
-  if (v.kind === 'demo' && live && !list.includes(all.rate)) list.push(all.rate);
-  return list.slice(0, 5);
+  return [
+    ['The match', [Q.summary, ...(live ? [Q.estimate] : []), ...(live && v.target ? [Q.rate] : [])]],
+    ['The players', [...(live ? [Q.batting] : []), Q.top, Q.bowler, ...(v.kind === 'demo' ? [Q.sixes] : [])]],
+  ];
 }
 
-export function AskPanel({ v, page, autoFocus = false, seed = null }) {
+/** The score the answers come from, so a fan can check them. */
+export function AskScore({ v }) {
+  if (!v) return null;
+  return (
+    <div className="asc">
+      {v.teams.map((t, i) => (
+        <p key={t.short} className={v.batIdx === i ? 'is-bat' : ''}><TeamLogo team={t} size={28} /><b>{t.short}</b>{t.score ? <><strong className="num">{t.score.runs}/{t.score.wickets}</strong><small className="num">{t.score.overs} ov</small></> : <small>{v.state === 'upcoming' ? '' : 'Yet to bat'}</small>}</p>
+      ))}
+      <div><span>{v.state === 'live' && <i className="dot" />}{v.state === 'live' ? v.line : v.status || 'Not started'}</span><Link to="/matches" onClick={() => window.dispatchEvent(new Event('kb:ask-close'))}>Change match</Link></div>
+    </div>
+  );
+}
+
+export function AskPanel({ v, autoFocus = false, seed = null }) {
   const [q, setQ] = useState('');
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -98,16 +112,15 @@ export function AskPanel({ v, page, autoFocus = false, seed = null }) {
     window.speechSynthesis.speak(u);
   }
 
-  const prompts = promptsFor(v, page);
+  const groups = questionsFor(v);
+  const asked = new Set(items.map((x) => x.q));
+  const more = groups.flatMap(([, qs]) => qs).filter((x) => !asked.has(x.q)).slice(0, 3);
+  const button = (p) => <button key={p.q} type="button" onClick={() => ask(p.q, p.local)} disabled={busy}>{p.q}</button>;
   const bad = (s) => s === 'refusal' || s === 'error';
   return (
     <div className="ask">
       <div className="ask__list" ref={listRef} aria-live="polite">
-        {!items.length && (
-          <div className="ask__prompts">
-            {prompts.map((p) => <button key={p.q} type="button" className="prompt" onClick={() => ask(p.q, p.local)}>{p.q}</button>)}
-          </div>
-        )}
+        {!items.length && groups.map(([h, qs]) => <div key={h} className="askq"><h3>{h}</h3><div>{qs.map(button)}</div></div>)}
         {items.map((it, i) => (
           <div key={i} className="stack">
             <div className="bq">{it.q}</div>
@@ -123,11 +136,7 @@ export function AskPanel({ v, page, autoFocus = false, seed = null }) {
           </div>
         ))}
       </div>
-      {items.length > 0 && (
-        <div className="ask__prompts ask__prompts--row">
-          {prompts.slice(0, 4).map((p) => <button key={p.q} type="button" className="prompt" onClick={() => ask(p.q, p.local)} disabled={busy}>{p.q}</button>)}
-        </div>
-      )}
+      {items.length > 0 && !busy && more.length > 0 && <div className="askq askq--more"><div>{more.map(button)}</div></div>}
       <form className="askform" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
         <label htmlFor="ask-q" className="sr-only">Ask about this match</label>
         <input id="ask-q" ref={inputRef} className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={listening ? 'Listening…' : 'Ask about this match'} maxLength={300} autoComplete="off" disabled={!v} />
@@ -142,13 +151,15 @@ export function AskPanel({ v, page, autoFocus = false, seed = null }) {
 export const openAsk = () => window.dispatchEvent(new Event('kb:ask'));
 
 /** Floating button + sheet (right panel on desktop). Knows which page it was opened from. */
-export function AskFab({ v, page, mode, button = true }) {
+export function AskFab({ v, button = true }) {
   const [open, setOpen] = useState(false);
   const btnRef = useRef(null);
   useEffect(() => {
     const on = () => setOpen(true);
+    const off = () => setOpen(false); // following a link in the panel closes it
     window.addEventListener('kb:ask', on);
-    return () => window.removeEventListener('kb:ask', on);
+    window.addEventListener('kb:ask-close', off);
+    return () => { window.removeEventListener('kb:ask', on); window.removeEventListener('kb:ask-close', off); };
   }, []);
   useEffect(() => {
     if (!open) return undefined;
@@ -165,16 +176,16 @@ export function AskFab({ v, page, mode, button = true }) {
         <Sparkles size={20} aria-hidden="true" /><span className="fab__label">Ask Krik</span>
       </button>}
       {open && createPortal(
-        <div className="scrim scrim--side" onClick={() => setOpen(false)}>
+        <div className="scrim scrim--side asks" onClick={() => setOpen(false)}>
           <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="ask-title" onClick={(e) => e.stopPropagation()}>
             <span className="sheet__grab" aria-hidden="true" />
             <div className="sheet__head">
-              <div><h2 id="ask-title">Ask Krik</h2><p>Answers only from this match's data</p></div>
+              <div><h2 id="ask-title">Ask Krik</h2><p>Answers come from this match's scores.</p></div>
               <button type="button" className="iconbtn" onClick={() => setOpen(false)} aria-label="Close"><X size={20} aria-hidden="true" /></button>
             </div>
-            <div className="sheet__body stack">
-              <MatchSwitch v={v} to="/matches" />
-              <AskPanel v={v} page={page} autoFocus />
+            <div className="sheet__body">
+              <AskScore v={v} />
+              <AskPanel v={v} autoFocus={matchMedia('(pointer: fine)').matches} />
             </div>
           </div>
         </div>,
