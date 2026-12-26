@@ -73,6 +73,8 @@ test('a guest who signs up keeps the same account and points', async () => {
 
 test('password reset: one use, ends old sessions, and never reveals who has an account', async () => {
   const f = await s.fan('Reset Me');
+  await new Promise((r) => setTimeout(r, 50));
+  mails.length = 0; // earlier sign-ups sent their code emails
   const known = await post('/api/auth/forgot', { email: f.email });
   const unknown = await post('/api/auth/forgot', { email: 'nobody@test.local' });
   assert.deepEqual([known.status, known.body], [unknown.status, unknown.body]);
@@ -118,4 +120,44 @@ test('pages carry the security headers, and push only goes to real push services
 test('production refuses the admin password published in the repo', async () => {
   const p = await startServer({ simulator: false, production: true, adminPassword: 'admin12345' });
   try { assert.equal((await p.req('POST', '/api/auth/login', { body: { email: 'admin@test.local', password: 'admin12345' } })).status, 401); } finally { await p.close(); }
+});
+
+test('sign-up code: emailed with the logo, wrong guesses count, then leagues open', async () => {
+  mails.length = 0;
+  const r = await post('/api/auth/signup', { email: 'code.fan@gmail.com', password: 'password123', name: 'Code Fan' });
+  assert.equal(r.status, 201, 'the contract still answers with a token at once');
+  assert.ok(r.body.token);
+  assert.equal(r.body.user.verifyPending, true);
+  for (let i = 0; i < 40 && !mails.length; i++) await new Promise((x) => setTimeout(x, 25));
+  assert.equal(mails.length, 1);
+  const m = mails[0];
+  assert.equal(m.to[0].email, 'code.fan@gmail.com');
+  assert.match(m.htmlContent, /https:\/\/krikbuzz\.test\/brand\/logo-email\.png/);
+  const code = m.subject.match(/^(\d{6}) is your Krikbuzz code$/)[1];
+  assert.ok(m.textContent.includes(code));
+  const t = r.body.token;
+  // Watching, calls and chat never wait for the code; leagues do.
+  assert.equal((await post('/api/leagues', { name: 'Office XI' }, t)).status, 403);
+  const wrong = code === '000000' ? '111111' : '000000';
+  assert.equal((await post('/api/auth/verify', { code: wrong }, t)).status, 400);
+  const ok = await post('/api/auth/verify', { code }, t);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.user.verifyPending, false);
+  assert.equal((await post('/api/auth/verify', { code }, t)).status, 200, 'already confirmed is fine');
+  assert.equal((await post('/api/leagues', { name: 'Office XI' }, ok.body.token)).status, 201);
+});
+
+test('sign-up code: five wrong guesses end it, and test addresses get no mail', async () => {
+  const r = await post('/api/auth/signup', { email: 'guess.fan@gmail.com', password: 'password123', name: 'Guess Fan' });
+  for (let i = 0; i < 5; i++) await post('/api/auth/verify', { code: String(100000 + i) }, r.body.token);
+  await new Promise((x) => setTimeout(x, 60));
+  const code = mails.find((m) => m.to[0].email === 'guess.fan@gmail.com').subject.slice(0, 6);
+  const late = await post('/api/auth/verify', { code }, r.body.token);
+  assert.equal(late.status, 400);
+  assert.equal(late.body.error, 'code_expired');
+  mails.length = 0;
+  const t = await post('/api/auth/signup', { email: 'bot@example.com', password: 'password123', name: 'Load Bot' });
+  assert.equal(t.body.user.verifyPending, false);
+  await new Promise((x) => setTimeout(x, 60));
+  assert.equal(mails.length, 0);
 });

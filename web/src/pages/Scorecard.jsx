@@ -72,7 +72,7 @@ function Tabs({ tabs, value, onChange }) {
 }
 
 /** Every over, newest first: its balls, runs and the score at the end. */
-function OversList({ innings, seriesBy, cols, active, setInn }) {
+function OversList({ innings, seriesBy, cols, active, setInn, real }) {
   const idx = innings.indexOf(active);
   const series = seriesBy[idx] || [];
   const overs = oversOf(series);
@@ -93,7 +93,7 @@ function OversList({ innings, seriesBy, cols, active, setInn }) {
             </li>
           ))}
         </ol>
-      ) : <div className="panel"><Empty small title="No overs yet" /></div>}
+      ) : <div className="panel">{real ? <Empty small title="This feed has no ball-by-ball data">Real matches come with the score and the full scorecard. The Scorecard tab has every batter and bowler.</Empty> : <Empty small title="No overs yet" />}</div>}
     </>
   );
 }
@@ -335,7 +335,7 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName, overTic
       <Tabs tabs={tabs} value={tabs.some((t) => t.id === view) ? view : 'live'} onChange={pickView} />
       <div id="mc-panel" role="tabpanel" aria-labelledby={`tab-${view}`} className="mc">
         {view === 'card' ? tables
-          : view === 'overs' && innings.length ? <OversList innings={innings} seriesBy={seriesBy} cols={innCols} active={active} setInn={setInn} />
+          : view === 'overs' && innings.length ? <OversList innings={innings} seriesBy={seriesBy} cols={innCols} active={active} setInn={setInn} real={v.kind === 'real'} />
             : view === 'commentary' && feed ? <section className="panel panel--flush">{feed}</section>
               : view === 'chat' ? <Chat matchId={v.chatId} messages={mode === 'demo' ? m.chat : room.messages} onSent={room.reload} viewers={mode === 'demo' ? m.viewers : null} />
               : view === '3d' && mode === 'demo' ? <Suspense fallback={<div className="g3d g3d--off"><p>Loading the ground</p></div>}><Ground3D balls={cycle} teams={teamMap} /></Suspense>

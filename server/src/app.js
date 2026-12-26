@@ -22,7 +22,7 @@ import { createSummariser } from './ai/summary.js';
 import { createPush } from './push.js';
 import { BUCKETS } from './engine/cricket.js';
 import { createGoogle } from './google.js';
-import { createMailer } from './mail.js';
+import { createMailer, codeEmail } from './mail.js';
 import { createIpOf } from './ip.js';
 import { createPage } from './page.js';
 import { createRealFeed, winnerOf } from './real/feed.js';
@@ -145,8 +145,42 @@ export async function createApp(cfg, log = console) {
     const passwordHash = await hashPassword(password);
     const user = await (isGuest(req.user) ? store.upgradeGuest(req.user.id, { email, name, passwordHash }) : store.createUser({ email, name, passwordHash, role: 'fan' }))
       .catch((e) => { if (/unique|duplicate/i.test(e.message)) throw httpError(409, 'email_taken', 'An account with this email already exists'); throw e; });
+    if (await sendCode(user)) user.verify_pending = 1;
     res.status(201).json(session(user));
   }));
+
+  // Reserved test domains never get mail: test scripts sign up with them by the hundred.
+  const mailable = (email) => mailer.enabled && !/@(example\.(com|org|net)|[^@]+\.(test|invalid|example|localhost|local))$/i.test(email);
+  /** Emails a new 6-digit code. Returns false when this server sends no mail. */
+  async function sendCode(user) {
+    if (!mailable(user.email)) return false;
+    const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+    await store.saveCode(user.id, sha(`${user.id}:${code}`), Date.now() + 10 * 60_000);
+    await store.setVerifyPending(user.id, true);
+    mailer.send({ to: user.email, ...codeEmail({ name: user.name, code, siteUrl: cfg.publicUrl }) }).catch((e) => log.error('[mail] code email failed:', e.message));
+    return true;
+  }
+
+  api.post('/auth/verify', auth.required, wrap(async (req, res) => {
+    if (!Number(req.user.verify_pending)) return res.json(session(req.user));
+    if (!(await limiter.hit(`verify:${req.user.id}`, 20, 60 * 60_000)).allowed) throw httpError(429, 'rate_limited', 'Too many tries. Ask for a new code in an hour.');
+    const code = String(req.body?.code || '').replace(/\D/g, '');
+    if (code.length !== 6) throw httpError(400, 'bad_code', 'Enter the 6 digits from the email');
+    const r = await store.checkCode(req.user.id, sha(`${req.user.id}:${code}`));
+    if (r === 'wrong') throw httpError(400, 'bad_code', 'That code is not right. Check the email and try again.');
+    if (r === 'expired') throw httpError(400, 'code_expired', 'This code has expired. Send a new one.');
+    res.json(session(await store.userById(req.user.id)));
+  }));
+
+  api.post('/auth/verify/resend', auth.required, wrap(async (req, res) => {
+    if (!Number(req.user.verify_pending)) return res.json({ ok: true });
+    const ok = await Promise.all([limiter.hit(`resend:${req.user.id}`, 3, 15 * 60_000), limiter.hit(`resend-ip:${req.clientIp}`, 20, 60 * 60_000)]);
+    if (ok.some((t) => !t.allowed)) throw httpError(429, 'rate_limited', 'Wait a few minutes before asking for another code.');
+    await sendCode(req.user);
+    res.json({ ok: true });
+  }));
+  // Leagues and real-match picks wait for the emailed code. Watching, calls and chat do not.
+  const needVerified = (u) => { if (Number(u.verify_pending)) throw httpError(403, 'verify_email', 'Enter the 6-digit code we emailed you first'); };
 
   // Simulator guests: a name is all it takes. The account has an unguessable password and a
   // reserved .invalid address, so it can only be used from the browser that made it.
@@ -191,6 +225,8 @@ export async function createApp(cfg, log = console) {
         else { user = await store.createUser({ email: g.email, name, passwordHash: '', role: 'fan' }); await store.setGoogle(user.id, g.sub); user = await store.userById(user.id); }
       }
     }
+    // Google has just shown the address is theirs, so no emailed code is needed.
+    if (Number(user.verify_pending)) { await store.setVerifyPending(user.id, false); user = await store.userById(user.id); }
     res.json(session(user));
   }));
 
@@ -409,6 +445,7 @@ export async function createApp(cfg, log = console) {
     res.json({ leagues });
   }));
   api.post('/leagues', auth.required, wrap(async (req, res) => {
+    needVerified(req.user);
     const name = String(req.body?.name || '').trim().replace(/\s+/g, ' ');
     if (name.length < 2 || name.length > 40) throw httpError(400, 'invalid_name', 'League name must be 2-40 characters');
     if (!(await limiter.hit(`league-new:${req.user.id}`, 10, 60 * 60_000)).allowed) throw httpError(429, 'rate_limited', 'Too many new leagues, try later');
@@ -427,6 +464,7 @@ export async function createApp(cfg, log = console) {
     res.json({ league: leagueView(l), member, table: rows.map((r, i) => ({ rank: i + 1, userId: Number(r.user_id), name: r.name, points: Number(r.points), calls: Number(r.calls), hits: Number(r.hits) })) });
   }));
   api.post('/leagues/:code/join', auth.required, wrap(async (req, res) => {
+    needVerified(req.user);
     const l = await leagueOr404(req);
     if (!(await store.inLeague(l.code, req.user.id))) {
       if (Number(l.members) >= LEAGUE_MAX) throw httpError(409, 'full', `This league is full (${LEAGUE_MAX} fans)`);
@@ -516,6 +554,7 @@ export async function createApp(cfg, log = console) {
     res.json({ counts, total: counts.reduce((a, c) => a + c.n, 0), mine, open: m.state !== 'result', winner: winnerOf(m) });
   }));
   api.post('/real/:id/pick', auth.required, wrap(async (req, res) => {
+    needVerified(req.user);
     const m = await real.get(String(req.params.id));
     if (!m) throw httpError(404, 'not_found', 'That match is not in the current list');
     if (m.state === 'result') throw httpError(423, 'closed', 'This match is over - picks are closed');

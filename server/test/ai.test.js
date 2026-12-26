@@ -217,13 +217,13 @@ describe('living inside a free plan', () => {
     });
   });
 
-  test('only wickets, sixes and innings ends on a watched match reach the model', async () => {
+  test('other watched matches send only wickets, sixes and innings ends to the model', async () => {
     let calls = 0;
     const lines = [];
     const fake = { chat: async () => { calls++; return null; } };
     let watched = true;
     const c = createCommentator({ llm: fake, store: { setCommentary: async () => {} }, publish: async (_id, m) => lines.push(m), log: quiet, useAi: () => watched });
-    const base = sampleBall().ball;
+    const base = { ...sampleBall().ball, matchId: 'd07' };
     const send = async (x) => { c.enqueue({ ...base, isSix: false, isFour: false, isWicket: false, endOfInnings: false, ...x }); await new Promise((r) => setTimeout(r, 5)); };
     await send({ runs: 1 }); await send({ isFour: true }); await send({ endOfOver: true });
     assert.equal(calls, 0);
@@ -233,5 +233,13 @@ describe('living inside a free plan', () => {
     await send({ isWicket: true });
     assert.equal(calls, 3);
     assert.equal(lines.length, 7, 'every ball still gets a line');
+  });
+
+  test('the demo match asks the model for every ball while someone watches', async () => {
+    let calls = 0;
+    const c = createCommentator({ llm: { chat: async () => { calls++; return null; } }, store: { setCommentary: async () => {} }, publish: async () => {}, log: quiet, useAi: () => true });
+    const base = { ...sampleBall().ball, matchId: 'demo', isSix: false, isFour: false, isWicket: false, endOfInnings: false };
+    for (const x of [{ runs: 0 }, { runs: 1 }, { isFour: true }]) { c.enqueue({ ...base, ...x }); await new Promise((r) => setTimeout(r, 5)); }
+    assert.equal(calls, 3);
   });
 });

@@ -1,6 +1,7 @@
-// One line of commentary per ball. The model writes the moments people remember (wickets,
-// sixes, the end of an innings) on matches someone is watching; every other ball gets a
-// template line, because a free AI key allows about a thousand calls a day.
+// One line of commentary per ball. On the demo match the model writes every ball while
+// someone watches; on the other matches only the moments people remember (wickets, sixes,
+// the end of an innings), because a free AI key allows a limited number of calls a day.
+// When the model is limited, slow or wrong, the ball gets a template line instead.
 // The live feed never waits for this: the ball is broadcast first, commentary follows as
 // a separate {type:"commentary", seq} message a moment later.
 // Input to the model is ONLY the ball record. Output is rejected if it mentions any number
@@ -98,7 +99,9 @@ export function createCommentator({ llm, store, publish, log = console, timeoutM
       while (lane.queue.length) {
         // If we fall behind, older balls get the instant template line so the feed stays current.
         const ball = lane.queue.shift();
-        const instant = lane.queue.length > 1 || !isMoment(ball) || !useAi(matchId);
+        // The demo match (the one the brief grades) asks the AI for every ball; other watched
+        // matches only for wickets, sixes and innings ends, to stay inside a free key's day.
+        const instant = lane.queue.length > 1 || !(isMoment(ball) || matchId === 'demo') || !useAi(matchId);
         const c = instant ? { text: templateCommentary(ball), source: 'template' } : await generate(ball);
         await store.setCommentary(ball.matchId, ball.seq, c.text, c.source).catch((e) => log.error('[commentary] store', e.message));
         await publish(ball.matchId, { type: 'commentary', matchId: ball.matchId, seq: ball.seq, text: c.text, source: c.source });

@@ -193,6 +193,7 @@ export function useMatch(matchId, { onOver, onCaughtUp } = {}) {
 
     let replaying = false;
     let replayCount = 0;
+    let wasLive = false; // only a socket that dropped after going live is a reconnect
 
     const connect = () => {
       if (stopped) return;
@@ -212,7 +213,8 @@ export function useMatch(matchId, { onOver, onCaughtUp } = {}) {
             if (!replaying && (m.endOfOver || m.isWicket)) setTimeout(refreshScorecard, 400 + Math.random() * 2500); // jitter: no thundering herd
             break;
           case 'synced':
-            if (replaying && replayCount > 0) cbRef.current.onCaughtUp?.(replayCount);
+            if (wasLive && replaying && replayCount > 0) cbRef.current.onCaughtUp?.(replayCount);
+            wasLive = true;
             replaying = false;
             retryRef.current = 0;
             dispatch({ type: 'conn', conn: 'live' });

@@ -8,7 +8,7 @@ import { Link } from '../router.jsx';
 import { Logo, useToast } from './ui.jsx';
 
 export default function AuthDialog() {
-  const { dialog, closeAuth, openAuth, login, signup, google } = useAuth();
+  const { dialog, closeAuth, openAuth, login, signup, google, user, verify, resendCode } = useAuth();
   const cfg = useConfig(!!dialog);
   const [sent, setSent] = useState('');
   const toast = useToast();
@@ -21,6 +21,8 @@ export default function AuthDialog() {
   const open = !!dialog;
   const isSignup = dialog === 'signup';
   const forgot = dialog === 'forgot';
+  const checking = dialog === 'verify';
+  const [code, setCode] = useState('');
 
   useEffect(() => {
     if (!dialog) return undefined;
@@ -57,12 +59,25 @@ export default function AuthDialog() {
     try {
       if (forgot) { await api('/auth/forgot', { method: 'POST', body: { email } }); setSent(email); return; }
       const u = isSignup ? await signup(form.name, form.email, form.password) : await login(form.email, form.password);
+      setForm({ name: '', email: '', password: '' });
+      if (u.verifyPending) { setCode(''); openAuth('verify'); return; }
       toast(isSignup ? `Account created. Welcome, ${u.name.split(' ')[0]}` : `Signed in as ${u.name.split(' ')[0]}`, 'ok');
       closeAuth();
       setForm({ name: '', email: '', password: '' });
     } catch (err) {
       setError({ field: null, text: err.message });
     } finally { setBusy(false); }
+  }
+
+  async function submitCode(e) {
+    e.preventDefault();
+    if (code.length !== 6) return fail('code', 'Enter the 6 digits from the email');
+    setBusy(true); setError({ field: null, text: '' });
+    try { const u = await verify(code); toast(`Email confirmed. Welcome, ${u.name.split(' ')[0]}`, 'ok'); closeAuth(); setCode(''); } catch (err) { fail('code', err.message); } finally { setBusy(false); }
+  }
+  async function again() {
+    setBusy(true); setError({ field: null, text: '' });
+    try { await resendCode(); setSent('code'); } catch (err) { setError({ field: null, text: err.message }); } finally { setBusy(false); }
   }
 
   async function onGoogle(credential) {
@@ -84,18 +99,31 @@ export default function AuthDialog() {
         <div className="auth__main">
           <div className="auth__h">
             <Logo variant="wide" size={34} />
-            <h2 id="auth-title">{forgot ? 'Reset your password' : isSignup ? 'Create your account' : 'Welcome back'}</h2>
+            <h2 id="auth-title">{checking ? 'Check your email' : forgot ? 'Reset your password' : isSignup ? 'Create your account' : 'Welcome back'}</h2>
+            {checking && <p>We sent a 6-digit code to <b>{user?.email}</b>. Enter it to finish making your account. It works for 10 minutes.</p>}
             {forgot && <p>Enter your email and we will send a link to choose a new one.</p>}
           </div>
-          {!forgot && (
+          {checking && (
+            <form className="stack" onSubmit={submitCode} noValidate>
+              {error.text && !error.field && <div className="banner banner--err" role="alert"><AlertCircle size={16} aria-hidden="true" />{error.text}</div>}
+              {sent === 'code' && <p className="authsent" role="status">A new code is on its way. Check the spam folder too.</p>}
+              <label className="field"><span>Code</span>
+                <input className="input codein num" name="code" value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); if (error.field === 'code') setError({ field: null, text: '' }); }} inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" {...errFor('code')} />
+                {fieldErr('code')}
+              </label>
+              <button type="submit" className="btn btn--primary btn--block" disabled={busy}>{busy ? <Loader2 size={18} className="spin" aria-hidden="true" /> : null}Confirm email</button>
+              <p className="authalt">No email? <button type="button" className="tbtn" onClick={again} disabled={busy}>Send a new code</button></p>
+            </form>
+          )}
+          {!forgot && !checking && (
             <div className="auth__tabs" role="group" aria-label="Sign in or create an account">
               <button type="button" aria-pressed={!isSignup} onClick={() => openAuth('login')}>Sign in</button>
               <button type="button" aria-pressed={isSignup} onClick={() => openAuth('signup')}>New account</button>
             </div>
           )}
-          {sent && <p className="authsent" role="status">If {sent} has an account, the link is on its way. It works for 30 minutes. Check the spam folder too.</p>}
-          {!forgot && cfg.googleClientId && <><GoogleButton clientId={cfg.googleClientId} onCredential={onGoogle} /><p className="author"><span>or use your email</span></p></>}
-          {!sent && <form className="stack" onSubmit={submit} noValidate>
+          {sent && !checking && <p className="authsent" role="status">If {sent} has an account, the link is on its way. It works for 30 minutes. Check the spam folder too.</p>}
+          {!forgot && !checking && cfg.googleClientId && <><GoogleButton clientId={cfg.googleClientId} onCredential={onGoogle} /><p className="author"><span>or use your email</span></p></>}
+          {!sent && !checking && <form className="stack" onSubmit={submit} noValidate>
             {error.text && !error.field && <div className="banner banner--err" role="alert"><AlertCircle size={16} aria-hidden="true" />{error.text}</div>}
             {isSignup && (
               <label className="field"><span>Display name</span>

@@ -21,7 +21,7 @@ export async function verifyPassword(password, stored) {
 
 const PUBLISHED = ['admin12345', 'change-me-please']; // defaults anyone can read in the repo
 
-export const publicUser = (u) => (u ? { id: Number(u.id), email: u.email, name: u.name, role: u.role, google: !!u.google_sub, hasPassword: !!u.password_hash } : null);
+export const publicUser = (u) => (u ? { id: Number(u.id), email: u.email, name: u.name, role: u.role, google: !!u.google_sub, hasPassword: !!u.password_hash, verifyPending: !!Number(u.verify_pending) } : null);
 
 export function createAuth({ store, cfg, log = console }) {
   const sign = (user) => jwt.sign({ sub: String(user.id), role: user.role, tv: Number(user.token_version) || 0 }, cfg.jwtSecret, { expiresIn: cfg.jwtTtl, algorithm: 'HS256' });

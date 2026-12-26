@@ -49,9 +49,9 @@ Ball-by-ball scores, commentary, over-by-over predictions with a live leaderboar
 
 | Requirement | How it is met |
 |---|---|
-| **M1 Auth & roles** | Sign up / log in with email + password (scrypt hashes), HS256 JWT bearer tokens. Roles `fan` / `admin` checked on the server on every request (the user row is re-read, so a demoted admin loses access immediately). Sign-up can never set a role. Admin account is bootstrapped from `ADMIN_EMAIL` / `ADMIN_PASSWORD`. |
+| **M1 Auth & roles** | Sign up / log in with email + password (scrypt hashes), HS256 JWT bearer tokens. Roles `fan` / `admin` checked on the server on every request (the user row is re-read, so a demoted admin loses access immediately). Sign-up can never set a role. With `BREVO_API_KEY` set, a new email account gets a 6-digit code by email (hashed, 10 minutes, 5 tries); signup still answers with a token at once, as the contract asks, and only leagues and real-match picks wait for the code. Admin account is bootstrapped from `ADMIN_EMAIL` / `ADMIN_PASSWORD`. |
 | **M2 Live feed & data model** | Every delivery is stored with a monotonically increasing `seq` (never resets, even across matches). One pure reducer (`server/src/engine/cricket.js`) builds the scoreboard: runs, wickets, overs from **legal balls only**, run rate, required rate, batting/bowling cards, fall of wickets. |
-| **M3 Realtime** | Native WebSockets at `/ws?matchId=&since=`. The ball is broadcast the instant it is stored (local test: 50 clients p95 **7 ms**, 1,000 clients p95 **119 ms**). Reconnecting clients send `since` and get every missed ball in order before live ones — no gaps, no duplicates. |
+| **M3 Realtime** | Native WebSockets at `/ws?matchId=&since=`. The ball is broadcast the instant it is stored (local test: 50 clients p95 **8 ms**, 1,000 clients p95 **64 ms**). Reconnecting clients send `since` and get every missed ball in order before live ones — no gaps, no duplicates. |
 | **M4 Predictions** | Fans pick `0-5`, `6-10` or `11+` for the next over. Locked the moment the over's first delivery is bowled (`423`), one per fan per over (DB unique key, `409`), scored when the over ends (10 exact / 3 adjacent), live leaderboard over the socket, live crowd split. |
 | **M5 Fan chat** | Realtime over the same socket, **5 messages / 10 s** sliding window per fan (`429` + `Retry-After`), two-layer moderation (instant local filter for English/Hindi/Tamil abuse + LLM classifier) that blocks with **`422`**. |
 | **M6 AI** | (a) One line of commentary per ball from the ball record only; sent as a separate message so it **never blocks the feed**; rejected and replaced if it contains a number not in the ball. (b) "Ask the match" answers from stored data, with a numeric grounding guard and explicit refusals. |
@@ -81,7 +81,7 @@ Development with hot reload: `npm run dev:server` and `npm run dev:web` (Vite on
 ## Tests
 
 ```bash
-npm test                                   # 108 tests: contract, accounts, leagues, unit, AI guardrails, 2-instance cluster
+npm test                                   # 111 tests: contract, accounts, leagues, unit, AI guardrails, 2-instance cluster
 TEST_DATABASE_URL=postgres://... npm test  # the same suite against Postgres
 npm run loadtest -- http://localhost:8080 50 30   # 50 WebSocket clients, drop half, reconnect with since
 ```
@@ -99,8 +99,8 @@ npm run loadtest -- http://localhost:8080 50 30   # 50 WebSocket clients, drop h
 Load test output on a laptop (server and clients on the same machine):
 
 ```
-clients=50   balls every client got 8/8   gaps/dupes 0/0   latency p50/p95/max 4/7/9 ms      PASS
-clients=1000 balls every client got 7/7   gaps/dupes 0/0   latency p50/p95/max 21/119/131 ms PASS
+clients=50   balls every client got 10/10 gaps/dupes 0/0   latency p50/p95/max 3.5/7.5/9.5 ms PASS
+clients=1000 balls every client got 12/12 gaps/dupes 0/0   latency p50/p95/max 27/64/84 ms    PASS
 ```
 
 ## API
@@ -198,7 +198,7 @@ scripts/loadtest.mjs  N-client fan-out + reconnect test against any URL
 - **Refuse rather than guess.** Predictions ("who will win"), career stats, weather, other matches are refused up front; the model is told to set `answerable:false` when the facts don't contain the answer.
 - **Numeric grounding guard.** Every number in a model's output must exist in the data it was given (`server/src/ai/guard.js`). If not — an invented "73% chance", "98 metres", "his 3rd six" — the output is discarded: commentary falls back to a template line, Ask returns a refusal, the summary falls back to computed highlights. `ai.test.js` proves each case against a fake model.
 - **Never blocks.** Hard timeouts, a request budget (`LLM_RPM`) that keeps a reserve for user-facing calls, and a circuit breaker after repeated failures.
-- **Fits a free key.** The model writes commentary for wickets, sixes and innings ends on matches someone is watching; other balls get a template line. Commentary stops while 40% of the provider's daily allowance is left, so chat moderation and Ask keep working. After a 429 that model rests for as long as the provider asks and the next one takes over.
+- **Fits a free key.** On `demo` the model writes a line for every ball while someone watches; on the other matches only for wickets, sixes and innings ends. A ball the model can't cover in time gets a template line. Commentary stops while 40% of the provider's daily allowance is left, so chat moderation and Ask keep working. After a 429 that model rests for as long as the provider asks and the next one takes over.
 
 ### What breaks first at 100,000 fans?
 

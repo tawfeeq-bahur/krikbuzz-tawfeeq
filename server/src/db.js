@@ -125,6 +125,13 @@ const SCHEMA = (pg) => {
       user_id BIGINT NOT NULL,
       expires_at BIGINT NOT NULL
     )`,
+    // The 6-digit code that proves a new account owns its email. Only a hash is kept.
+    `CREATE TABLE IF NOT EXISTS email_codes (
+      user_id BIGINT PRIMARY KEY,
+      code_hash TEXT NOT NULL,
+      expires_at BIGINT NOT NULL,
+      tries INTEGER NOT NULL DEFAULT 0
+    )`,
     `CREATE TABLE IF NOT EXISTS kv (
       k TEXT PRIMARY KEY,
       v TEXT NOT NULL
@@ -137,6 +144,7 @@ const COLUMNS = [
   ['users', 'google_sub', 'TEXT'],
   ['users', 'token_version', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'prefs', 'TEXT'], // followed teams and alert choices, so they follow the account
+  ['users', 'verify_pending', 'INTEGER NOT NULL DEFAULT 0'], // 1 until the emailed code is entered
   ['push_subscriptions', 'teams', 'TEXT'],
   ['push_subscriptions', 'kinds', 'TEXT'],
 ];

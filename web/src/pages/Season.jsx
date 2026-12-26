@@ -685,13 +685,13 @@ function TopScores({ data }) {
   return (
     <section className="pdx">
       <div className="pdq"><div><h2>{rows[0].name} has the top score, {runsOf(top)}</h2><p>Off {top.balls} balls for {teamOf(data, rows[0].team).name}. Longer blade, bigger score. A star means not out.</p></div></div>
-      <ol className="bt">
+      <ol className="tbt">
         {rows.map((p) => {
           const t = teamOf(data, p.team);
           return (
             <li key={p.name}>
               <strong className="num">{runsOf(p.bat.best)}</strong>
-              <span className="bt__bat" style={{ '--r': p.bat.best.runs / top.runs, '--tc': t.color }} aria-hidden="true"><i /><span><Crest team={t} size={34} /></span></span>
+              <span className="tbt__bat" style={{ '--r': p.bat.best.runs / top.runs, '--tc': t.color }} aria-hidden="true"><i /><span><Crest team={t} size={34} /></span></span>
               <b>{p.name}</b>
               <small>{p.team} v {p.bat.best.vs}</small><small className="num">{p.bat.best.balls} balls</small>
             </li>
@@ -756,6 +756,26 @@ function LeagueRecords({ data }) {
 }
 
 /** Phones and tablets: the Stats tab opens this. One big button for each page, with today's number on it. */
+/** A cricket bat: long thin handle with a grip in the team colour, shoulders, a long blade and a round toe. */
+function BatIcon({ color, crest }) {
+  return (
+    <span className="bati" aria-hidden="true">
+      <svg viewBox="0 0 44 150" width="44" height="150">
+        <defs>
+          <linearGradient id="bati-w" x1="0" x2="1"><stop offset="0" stopColor="#C98F4C" /><stop offset=".45" stopColor="#EFD3A0" /><stop offset="1" stopColor="#CF9853" /></linearGradient>
+        </defs>
+        <rect x="19" y="2" width="6" height="12" rx="3" fill="#2B2F36" />
+        <rect x="18" y="10" width="8" height="40" rx="4" fill={color} />
+        {[16, 22, 28, 34, 40].map((y) => <path key={y} d={`M18 ${y} l8 3`} stroke="rgba(255,255,255,.35)" strokeWidth="1.2" />)}
+        <path d="M19.5 48 h5 l1 6 h-7 z" fill="#B98446" />
+        <path d="M11 58 Q12 53 22 53 Q32 53 33 58 L33.5 136 Q33.5 147 22 147 Q10.5 147 10.5 136 Z" fill="url(#bati-w)" stroke="#A87536" strokeWidth="1" />
+        <path d="M22 58 V140" stroke="rgba(255,255,255,.45)" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+      {crest && <span className="bati__crest">{crest}</span>}
+    </span>
+  );
+}
+
 export function StatsSheet({ here, onClose }) {
   const { data } = useSimStats();
   const ref = useRef(null);
@@ -797,7 +817,7 @@ export function StatsSheet({ here, onClose }) {
           {tile('/standings', 'Standings', lg ? `${race(lg.table)[0]} in the ${lg.name}` : 'Points tables for every league',
             <span className="sts__bars">{[1, 0, 2].map((i) => three[i]).filter(Boolean).map((t) => <span key={t.code}><Crest team={t} size={34} /><i style={{ height: 14 + 40 * (t.points / Math.max(1, three[0].points)), background: ink(t.color) }}>{t.points}</i></span>)}</span>, true)}
           {tile('/players', 'Players', bat ? `${bat.name} has the most runs, ${bat.bat.runs}` : 'Runs and wickets',
-            <span className="bt__bat" style={{ '--h': '74px', '--r': 1, '--tc': bat ? teamOf(data, bat.team).color : '#1F55D6' }}><i /><span>{bat && <Crest team={teamOf(data, bat.team)} size={28} />}</span></span>)}
+            <BatIcon color={bat ? teamOf(data, bat.team).color : '#1F55D6'} crest={bat && <Crest team={teamOf(data, bat.team)} size={26} />} />)}
           {tile('/teams', 'Teams', data ? `${data.teams.length} teams in ${data.leagues.length} leagues` : 'Every side and its squad', kit && <Shirt t={kit} trim={2} />)}
           {tile('/records', 'Records', total ? `Highest total, by ${teamOf(data, total.team).name}` : 'The best so far',
             total && <span className="rb__v num">{[...String(total.runs)].map((c, i) => <i key={i}>{c}</i>)}</span>)}

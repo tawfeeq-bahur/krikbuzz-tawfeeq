@@ -13,8 +13,9 @@ export function navigate(to, { replace = false } = {}) {
 
 export function useRoute() {
   const read = () => {
-    // Old links: /#real and /?match=demo
+    // Old links: /#real, /chat and /?match=demo
     if (location.hash === '#real') history.replaceState(null, '', '/matches');
+    if (/^\/chat\/?$/.test(location.pathname)) history.replaceState(null, '', '/?tab=chat');
     const path = location.pathname.replace(/\/+$/, '') || '/';
     return { path, parts: path.split('/').filter(Boolean), query: new URLSearchParams(location.search) };
   };

@@ -42,6 +42,21 @@ export function createStore(db) {
       return r && Number(r.expires_at) > Date.now() ? Number(r.user_id) : null;
     },
 
+    setVerifyPending: (id, on) => db.run('UPDATE users SET verify_pending = ? WHERE id = ?', [on ? 1 : 0, id]),
+    async saveCode(userId, codeHash, expiresAt) {
+      await db.run('DELETE FROM email_codes WHERE user_id = ?', [userId]);
+      await db.run('INSERT INTO email_codes (user_id, code_hash, expires_at, tries) VALUES (?, ?, ?, 0)', [userId, codeHash, expiresAt]);
+    },
+    /** 'ok' uses the code up; a wrong guess counts, and five wrong guesses end the code. */
+    async checkCode(userId, codeHash) {
+      const r = await db.get('SELECT code_hash, expires_at, tries FROM email_codes WHERE user_id = ?', [userId]);
+      if (!r || Number(r.expires_at) < Date.now() || Number(r.tries) >= 5) return 'expired';
+      if (r.code_hash !== codeHash) { await db.run('UPDATE email_codes SET tries = tries + 1 WHERE user_id = ?', [userId]); return Number(r.tries) + 1 >= 5 ? 'expired' : 'wrong'; }
+      await db.run('DELETE FROM email_codes WHERE user_id = ?', [userId]);
+      await db.run('UPDATE users SET verify_pending = 0 WHERE id = ?', [userId]);
+      return 'ok';
+    },
+
     // ---- friends leagues
     async createLeague({ code, name, ownerId }) {
       const r = await db.run('INSERT INTO leagues (code, name, owner_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING', [code, name, ownerId, Date.now()]);

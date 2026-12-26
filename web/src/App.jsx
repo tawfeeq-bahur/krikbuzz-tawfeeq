@@ -34,6 +34,7 @@ import Reset from './pages/Reset.jsx';
 import Privacy from './pages/Privacy.jsx';
 import NotFound from './pages/NotFound.jsx';
 import Tour from './components/Tour.jsx';
+import BellBox from './components/BellBox.jsx';
 import { Standings, Players, Teams, TeamPage, Records, Results, StatsSheet } from './pages/Season.jsx';
 import Hero from './components/Hero.jsx';
 
@@ -332,10 +333,7 @@ export default function App() {
           <div className="top__end">
             {conn}
             <button type="button" className="askbtn" onClick={openAsk} aria-label="Ask Krik about this match">Ask</button>
-            <Link to="/notifications" className="iconbtn" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
-              <Bell size={19} aria-hidden="true" />
-              {unread > 0 && <span className="unread" aria-hidden="true" />}
-            </Link>
+            <BellBox mode={mode} path={route.path} />
             {user ? (
               <div className="acct">
                 <button type="button" className="avatarbtn" onClick={() => setMenu((x) => !x)} aria-haspopup="menu" aria-expanded={menu} aria-label={`Account menu for ${user.name}`}><Avatar name={user.name} /></button>
@@ -343,6 +341,7 @@ export default function App() {
                   <div className="menu" role="menu">
                     <div className="menu__who"><Avatar name={user.name} size="md" /><b>{user.name}</b><small>{isGuest ? 'Simulator guest' : user.email}</small></div>
                     {isGuest && <button type="button" className="menu__item" role="menuitem" onClick={() => { setMenu(false); openAuth('signup'); }}><User size={17} aria-hidden="true" />Create an account</button>}
+                    {user.verifyPending && <button type="button" className="menu__item" role="menuitem" onClick={() => { setMenu(false); openAuth('verify'); }}><ShieldCheck size={17} aria-hidden="true" />Enter your email code</button>}
                     <button type="button" className="menu__item" role="menuitem" autoFocus onClick={() => go('/profile')}><User size={17} aria-hidden="true" />Profile</button>
                     <button type="button" className="menu__item" role="menuitem" onClick={() => go('/stats')}><LineChart size={17} aria-hidden="true" />Statistics</button>
                     <button type="button" className="menu__item" role="menuitem" onClick={() => go('/settings')}><Gear size={17} aria-hidden="true" />Settings</button>
