@@ -65,7 +65,7 @@ Google login and email OTP, done together with shorter-lived tokens and a refres
 2. `npm test` green (SQLite) and green with `TEST_DATABASE_URL` (Postgres).
 3. Browser check at 360 px, 412 px and desktop for any UI change.
 4. README updated when an endpoint, env var or behaviour changes.
-5. Deployed to Render and verified on https://krikbuzz-m311.onrender.com.
+5. Deployed to Render and verified on https://krikbuzz-tawfeeq.onrender.com.
 
 ## Open decisions for the user
 

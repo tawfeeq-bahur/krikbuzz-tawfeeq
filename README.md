@@ -1,17 +1,46 @@
 <div align="center">
 
-<img src="web/public/icons/icon-192.png" width="88" alt="Krikbuzz Live logo" />
+<img src="web/public/brand/logo.webp" width="300" alt="Krikbuzz logo" />
 
 # Krikbuzz Live
 
 **A real-time cricket match centre that fans keep open through a whole match.**
-Ball-by-ball scores in under a second, AI commentary, over-by-over predictions with a live leaderboard, moderated fan chat and "Ask the match" — all on one mobile-first screen.
+Ball-by-ball scores, commentary, over-by-over predictions with a live leaderboard, friends leagues, fan chat and Ask Krik, on desktop and phone.
+
+**[Open the live site](https://krikbuzz-tawfeeq.onrender.com)** · [Setup guide](docs/SETUP.md) · [API](#api) · [Architecture](#architecture) · [Tests](#tests)
 
 </div>
 
+> The live site runs on Render's free plan. If nobody has opened it for a while, the first load can take up to a minute while the server wakes up.
+
+## Screenshots
+
+### Desktop
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/readme/desktop-home.jpg" alt="Home: featured matches slider and the match you follow" /><br/><b>Home</b>: featured matches and the match you follow</td>
+    <td width="50%"><img src="docs/screenshots/readme/desktop-match.jpg" alt="Match centre: live score, runs per over, win chance, commentary" /><br/><b>Match centre</b>: live score, runs per over, win chance, commentary</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/readme/desktop-matches.jpg" alt="Matches: every game grouped by league" /><br/><b>Matches</b>: every game, grouped by league</td>
+    <td><img src="docs/screenshots/readme/desktop-predict.jpg" alt="Predict: call the runs in the next over" /><br/><b>Predict</b>: call the runs in each over</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/readme/desktop-leaderboard.jpg" alt="Leaderboard: top three on a podium" /><br/><b>Leaderboard</b>: points from correct calls</td>
+    <td><img src="docs/screenshots/readme/desktop-standings.jpg" alt="Standings: league tables with recent form" /><br/><b>Standings</b>: league tables with recent form</td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/readme/desktop-tour.jpg" alt="Intro tour: the page dims and a card explains each part" /><br/><b>Intro tour</b>: first-time visitors get a one-minute walk through every part of the site (replay it from Settings)</td>
+  </tr>
+</table>
+
+### Phone
+
 <p align="center">
-  <img src="docs/screenshots/desktop.jpg" width="74%" alt="Desktop: live score, ball-by-ball feed, predictions and leaderboard" />
-  <img src="docs/screenshots/mobile.jpg" width="22%" alt="Mobile: live score hero" />
+  <img src="docs/screenshots/readme/phone-home.jpg" width="30%" alt="Phone: home" />
+  <img src="docs/screenshots/readme/phone-matches.jpg" width="30%" alt="Phone: matches" />
+  <img src="docs/screenshots/readme/phone-predict.jpg" width="30%" alt="Phone: predict" />
 </p>
 
 ---
