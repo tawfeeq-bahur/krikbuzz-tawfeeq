@@ -74,8 +74,10 @@ export default function Stats({ mode }) {
                     <div className="row"><span className="row__main"><span className="row__title" style={{ fontWeight: 500 }}>Pick points</span></span><span className="row__end num" style={{ color: 'var(--c-text)', fontWeight: 600 }}>{picks.points}</span></div>
                     <div className="row"><span className="row__main"><span className="row__title" style={{ fontWeight: 500 }}>Picks made</span></span><span className="row__end num" style={{ color: 'var(--c-text)', fontWeight: 600 }}>{picks.picks.length}</span></div>
                     <div className="row"><span className="row__main"><span className="row__title" style={{ fontWeight: 500 }}>Right, of those decided</span></span><span className="row__end num" style={{ color: 'var(--c-text)', fontWeight: 600 }}>{picks.won} of {picks.settled}</span></div>
+                    <div className="row"><span className="row__main"><span className="row__title" style={{ fontWeight: 500 }}>Waiting for a result</span></span><span className="row__end num" style={{ color: 'var(--c-text)', fontWeight: 600 }}>{Math.max(0, (picks.picks || 0) - (picks.settled || 0))}</span></div>
                   </>
                 ) : <Empty small title="No picks yet" />}
+                <div className="row row--foot"><span className="row__main"><span className="row__meta">10 points for the right winner picked before the start, 5 once it has begun.</span></span><span className="row__end"><TextLink to="/predict">Pick a winner</TextLink></span></div>
               </div>
             </Section>
           </div>

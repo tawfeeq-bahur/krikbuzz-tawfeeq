@@ -1068,7 +1068,7 @@
 .auth__tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--c-border); } .auth__tabs button { min-height: 46px; margin-bottom: -1px; border-bottom: 3px solid transparent; font-size: 16px; font-weight: 600; color: var(--c-text-2); } .auth__tabs button[aria-pressed='true'] { color: var(--c-text); border-color: var(--c-gold); }
 .auth .input { height: 48px; background: #fff; } .auth .btn { height: 50px; } .auth__foot { text-align: center; font-size: var(--t-meta); color: var(--c-text-2); } .auth__foot a { text-decoration: underline; text-underline-offset: 3px; }
 .gbx { position: relative; } .gbtn__wait { position: absolute; inset: 0; display: grid; place-items: center; height: 44px; border: 1px solid var(--c-border); border-radius: 4px; background: #fff; color: var(--c-text-3); }
-@media (min-width: 860px) { .scrim--center .sheet.auth { display: grid; grid-template-columns: 340px minmax(0, 1fr); max-width: 800px; min-height: 600px; overflow: hidden; } .auth__pic { display: block; } .auth__main { padding: 32px 40px 24px; max-height: 88dvh; overflow-y: auto; } }
+@media (min-width: 860px) { .scrim--center .sheet.auth { display: grid; grid-template-columns: 340px minmax(0, 1fr); max-width: 800px; height: min(780px, 94dvh); overflow: hidden; } .auth__pic { display: block; } .auth__main { padding: 32px 40px 24px; height: 100%; align-content: start; overflow-y: auto; } }
 
 /* ---------------- matches: fixtures by day ---------------- */
 @media (min-width: 1024px) { .mx__bar .search { display: none; } }
@@ -1160,3 +1160,30 @@
 .authalt { margin: 0; text-align: center; color: var(--c-text-2); font-size: 14px; }
 .prv { max-width: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 16px; align-items: start; }
 .prv > .pdx { padding: 20px 24px; } .prv__intro { grid-column: 1 / -1; } .prv section h2 { margin-top: 0; }
+
+/* No gaps: side-by-side cards end on the same line */
+@media (min-width: 1024px) {
+  .sgrid { display: grid; columns: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-6); align-items: stretch; }
+  .sgrid > .sec { margin-bottom: 0; }
+  .sgrid > :last-child { grid-column: 1 / -1; }
+  .sgrid__stack { display: flex; flex-direction: column; gap: var(--s-6); min-width: 0; }
+  .sgrid__stack > .sec:last-child { flex: 1 1 auto; }
+  .sgrid .sec, .vizgrid--2 > .sec { display: flex; flex-direction: column; }
+  .sgrid .sec > .group, .sgrid .sec > .card, .vizgrid--2 > .sec > .group { flex: 1 1 auto; display: flex; flex-direction: column; }
+  .sgrid .sec > .tags { flex: 1 1 auto; align-content: flex-start; }
+}
+.vizgrid--2 { align-items: stretch; }
+.group > .row--foot { margin-top: auto; border-top: 1px solid var(--c-divider); }
+.row--foot .row__meta { white-space: normal; }
+@media (min-width: 1001px) {
+  .pf__g { align-items: stretch; }
+  .pf__c { display: flex; flex-direction: column; }
+  .pf__c > :last-child { flex: 1 1 auto; }
+}
+@media (min-width: 1100px) {
+  .season2 { align-items: stretch; }
+  .season2 > .panel { align-self: stretch; }
+  .season2__side > :last-child { flex: 1 1 auto; }
+}
+.tile > span:last-child { display: grid; gap: 2px; min-width: 0; }
+.season2__side > * { width: 100%; align-self: stretch; }

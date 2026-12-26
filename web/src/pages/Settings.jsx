@@ -59,7 +59,11 @@ export default function Settings({ mode, onSwitchMode }) {
           </button>
         </div>
       </Section>
-
+      <Section title="Teams you follow">
+        {prefs.follow.length
+          ? <div className="tags">{prefs.follow.map((t) => <button key={t} type="button" className="chip" onClick={() => toggleFollow(t)} aria-label={`Unfollow ${t}`}><Star size={14} fill="currentColor" aria-hidden="true" />{t}<X size={14} aria-hidden="true" /></button>)}</div>
+          : <div className="group"><div className="row"><span className="row__main"><span className="row__title" style={{ fontWeight: 500 }}>None yet</span><span className="row__meta">Open a match and tap Follow. Their matches show first.</span></span><Link to="/matches" className="tbtn">Find a match</Link></div></div>}
+      </Section>
       <Section title="In-app alerts" note={mode === 'live' ? 'Wicket, boundary and over alerts come from the demo match. For real matches, tap Notify me on an upcoming fixture.' : null}>
         <div className="group">
           <Toggle id="n-w" label="Wickets" checked={prefs.notify.wickets} onChange={(x) => setNotify('wickets', x)} />
@@ -69,34 +73,6 @@ export default function Settings({ mode, onSwitchMode }) {
           <Toggle id="n-p" label="Prediction results" hint="When your points land" checked={prefs.notify.predictions} onChange={(x) => setNotify('predictions', x)} />
         </div>
       </Section>
-
-      <Section title="Phone alerts" note={push.supported ? null : 'Phone alerts work on the live site in a browser that supports them, or in the installed app.'}>
-        <div className="group">
-          {push.supported
-            ? <Toggle id="push" label="Send alerts to this device" hint={prefs.follow.length ? `For ${prefs.follow.length === 1 ? prefs.follow[0] : `the ${prefs.follow.length} teams you follow`}, even with the app closed` : 'Follow a team to choose whose matches you hear about. Until then you get wickets from the match you watched last.'} checked={push.on} onChange={onPush} />
-            : <div className="row"><span className="row__main"><span className="row__title">Phone alerts</span><span className="row__meta">Not available here</span></span></div>}
-          {push.on && prefs.follow.length > 0 && (
-            <>
-              <Toggle id="p-s" label="Match starts" checked={prefs.push.start} onChange={(x) => setPush('start', x)} />
-              <Toggle id="p-w" label="Wickets" hint="Simulated matches only" checked={prefs.push.wicket} onChange={(x) => setPush('wicket', x)} />
-              <Toggle id="p-r" label="Results" checked={prefs.push.result} onChange={(x) => setPush('result', x)} />
-            </>
-          )}
-        </div>
-      </Section>
-
-      <Section title="Accessibility">
-        <div className="group">
-          <Toggle id="rm" label="Reduce motion" hint="Stops the pulsing live dot and score animations" checked={prefs.reduceMotion} onChange={setReduceMotion} />
-        </div>
-      </Section>
-
-      <Section title="Teams you follow">
-        {prefs.follow.length
-          ? <div className="tags">{prefs.follow.map((t) => <button key={t} type="button" className="chip" onClick={() => toggleFollow(t)} aria-label={`Unfollow ${t}`}><Star size={14} fill="currentColor" aria-hidden="true" />{t}<X size={14} aria-hidden="true" /></button>)}</div>
-          : <div className="group"><div className="row"><span className="row__main"><span className="row__title" style={{ fontWeight: 500 }}>None yet</span><span className="row__meta">Open a match and tap Follow. Their matches show first.</span></span><Link to="/matches" className="tbtn">Find a match</Link></div></div>}
-      </Section>
-
       <Section title="Account">
         <div className="group">
           {user ? (
@@ -120,7 +96,27 @@ export default function Settings({ mode, onSwitchMode }) {
           )}
         </div>
       </Section>
-
+      <div className="sgrid__stack">
+      <Section title="Phone alerts" note={push.supported ? null : 'Phone alerts work on the live site in a browser that supports them, or in the installed app.'}>
+        <div className="group">
+          {push.supported
+            ? <Toggle id="push" label="Send alerts to this device" hint={prefs.follow.length ? `For ${prefs.follow.length === 1 ? prefs.follow[0] : `the ${prefs.follow.length} teams you follow`}, even with the app closed` : 'Follow a team to choose whose matches you hear about. Until then you get wickets from the match you watched last.'} checked={push.on} onChange={onPush} />
+            : <div className="row"><span className="row__main"><span className="row__title">Phone alerts</span><span className="row__meta">Not available here</span></span></div>}
+          {push.on && prefs.follow.length > 0 && (
+            <>
+              <Toggle id="p-s" label="Match starts" checked={prefs.push.start} onChange={(x) => setPush('start', x)} />
+              <Toggle id="p-w" label="Wickets" hint="Simulated matches only" checked={prefs.push.wicket} onChange={(x) => setPush('wicket', x)} />
+              <Toggle id="p-r" label="Results" checked={prefs.push.result} onChange={(x) => setPush('result', x)} />
+            </>
+          )}
+        </div>
+      </Section>
+      <Section title="Accessibility">
+        <div className="group">
+          <Toggle id="rm" label="Reduce motion" hint="Stops the pulsing live dot and score animations" checked={prefs.reduceMotion} onChange={setReduceMotion} />
+        </div>
+      </Section>
+      </div>
       <Section title="Help">
         <div className="group">
           <button type="button" className="row" onClick={() => window.dispatchEvent(new Event('kb:tour'))}>
@@ -133,13 +129,20 @@ export default function Settings({ mode, onSwitchMode }) {
           </Link>
         </div>
       </Section>
-
-      <Section title="About">
+      <Section title="About" id="about">
         <div className="card stack" style={{ gap: 'var(--s-3)' }}>
           <p className="muted">Real matches use official scores from CricketData.org, refreshed every few minutes and shared by every fan.</p>
           <p className="muted">The simulator uses real team names with made-up players and plays each match ball by ball, so there is always a match on. Ask Krik only states numbers that are in the match data and declines everything else.</p>
         </div>
       </Section>
+
+
+
+
+
+
+
+
       </div>
     </div>
   );
