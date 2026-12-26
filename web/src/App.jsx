@@ -83,7 +83,25 @@ function RealGate({ onOpen }) {
   );
 }
 
+/** Privacy policy stands alone: logo, the text, a way back. No navigation, search or match data around it. */
 export default function App() {
+  const route = useRoute();
+  if (route.path === '/privacy') {
+    return (
+      <div className="legal">
+        <header className="legal__bar">
+          <Link to="/" aria-label="Krikbuzz home"><Logo variant="wide" size={48} /></Link>
+          <Link to="/" className="btn btn--secondary btn--sm">Back to Krikbuzz</Link>
+        </header>
+        <main id="main" className="legal__main"><Privacy /></main>
+        <footer className="legal__foot">Krikbuzz Live</footer>
+      </div>
+    );
+  }
+  return <Shell />;
+}
+
+function Shell() {
   const route = useRoute();
   const toast = useToast();
   const { user, isGuest, openAuth, logout, dialog } = useAuth();
