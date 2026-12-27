@@ -7,7 +7,7 @@
 **A real-time cricket match centre that fans keep open through a whole match.**
 Ball-by-ball scores, commentary, over-by-over predictions with a live leaderboard, friends leagues, fan chat and Ask Krik, on desktop and phone.
 
-**[Open the live site](https://krikbuzz-tawfeeq.onrender.com)** · [Setup guide](docs/SETUP.md) · [API](#api) · [Architecture](#architecture) · [Tests](#tests)
+**[Open the live site](https://krikbuzz-tawfeeq.onrender.com)** · [Setup guide](docs/SETUP.md) · [Architecture](ARCHITECTURE.md) · [API](#api) · [Tests](#tests) · [AI usage log](#ai-usage-log)
 
 </div>
 
@@ -44,6 +44,31 @@ Ball-by-ball scores, commentary, over-by-over predictions with a live leaderboar
 </p>
 
 ---
+
+## Test logins
+
+| Who | How |
+|---|---|
+| Fan, no account | Open the site, choose **Simulator**, type any name. You can watch, predict, chat and use Ask Krik straight away |
+| Fan with an account | **Sign in → Create account** with any email and a password of 8+ characters, or **Continue with Google**. The live site does not send an email check |
+| Admin (local run) | `admin@krikbuzz.live` / `change-me-please` from [.env.example](.env.example). Production refuses these published values, so the live admin uses its own `ADMIN_EMAIL` / `ADMIN_PASSWORD` set on Render |
+
+## Feature status
+
+| Feature | Status |
+|---|---|
+| Sign up, log in, roles (fan / admin), Google sign-in | Done, live |
+| Live ball-by-ball feed over WebSocket with `since` replay | Done, live (24 simulated matches, one ball every few seconds) |
+| Over-by-over predictions, live leaderboard, friends leagues | Done, live |
+| Fan chat with rate limit and moderation | Done, live |
+| AI commentary, Ask Krik, innings summaries | Done, live on Groq's free plan; falls back to computed text when the AI is rate-limited |
+| Real matches (CricketData.org) with winner picks | Done, live; scores refresh every 15 minutes (100 free API calls a day) |
+| Standings, players, teams, records, results | Done, live |
+| Web Push wicket alerts, installable PWA, offline scorecard | Done, live |
+| Intro tour for first-time visitors | Done, live (replay from Settings) |
+| Password-reset emails | Built; off on the live site until a `BREVO_API_KEY` is set |
+| 3D ground view | Built, hidden for now (`web/src/components/Ground3D.jsx`) |
+| Two instances + Redis failover | Done, covered by tests and `docker-compose.yml`; the live site runs one instance |
 
 ## What's inside
 
@@ -212,6 +237,19 @@ Roughly in order, with what we'd do:
 6. **Database connections.** Each instance has a small pool; past a handful of instances add PgBouncer.
 
 The ball path itself (one insert + one publish per ball) is nowhere near a limit.
+
+## AI usage log
+
+AI tools used while building Krikbuzz, and what for:
+
+| Tool | Used for |
+|---|---|
+| Claude Code (Anthropic Claude) | Pair-programming: server and React code, tests, refactors, debugging, screenshots, docs (README, ARCHITECTURE.md, audits in `docs/`) and git housekeeping |
+| v0 by Vercel | Early UI design explorations (before/after screens in `docs/screenshots/before-v0` and `after-v0`). Only UI code and made-up sample data were shared with it |
+| ChatGPT image generation | The Krikbuzz logo (`web/public/brand/`) |
+| Groq-hosted models at runtime | Inside the app: ball commentary, Ask Krik, chat moderation and innings summaries, with a grounding guard and computed fallbacks |
+
+Every change was run locally and checked with the test suite (`npm test`), the 50-client WebSocket load test and the live site before it was pushed. No secrets or user data were given to any AI tool.
 
 ## Deploying
 
