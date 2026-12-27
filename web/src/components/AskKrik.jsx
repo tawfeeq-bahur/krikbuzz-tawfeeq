@@ -6,7 +6,6 @@ import { createPortal } from 'react-dom';
 import { Send, X, Mic, Square, Volume2, Sparkles } from 'lucide-react';
 import { api } from '../api.js';
 import { summarise, battingAnswer, estimateAnswer } from '../lib/match.js';
-import { SourceChips } from './match.jsx';
 import { TeamLogo } from './ui.jsx';
 import { Link } from '../router.jsx';
 
@@ -46,6 +45,20 @@ export function AskScore({ v }) {
       <div><span>{v.state === 'live' && <i className="dot" />}{v.state === 'live' ? v.line : v.status || 'Not started'}</span><Link to="/matches" onClick={() => window.dispatchEvent(new Event('kb:ask-close'))}>Change match</Link></div>
     </div>
   );
+}
+
+/** Bold the numbers in an answer so scores and counts stand out. */
+function marked(text) {
+  const parts = String(text).split(/(\d+\/\d+|\d+(?:\.\d+)?\*?(?:\s\(\d+\))?\*?)/g);
+  return parts.map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x));
+}
+
+function sourceLabel(source) {
+  if (source === 'refusal') return 'Not in the match data';
+  if (source === 'error') return 'No answer this time';
+  if (source === 'estimate') return 'Run-rate estimate';
+  if (source === 'ai') return 'AI answer, checked against the scores';
+  return 'Straight from the scores';
 }
 
 export function AskPanel({ v, autoFocus = false, seed = null }) {
@@ -126,10 +139,15 @@ export function AskPanel({ v, autoFocus = false, seed = null }) {
             <div className="bq">{it.q}</div>
             {it.a ? (
               <div className={`ba ${bad(it.source) ? 'is-refusal' : ''}`}>
-                <p>{it.a}</p>
+                <div className="ba__head">
+                  <img className="ba__av" src="/brand/mark.webp" alt="" width="28" height="28" />
+                  <b>Krik</b>
+                  {!bad(it.source) && it.asOf && <span className="ba__when">As of {it.asOf}</span>}
+                </div>
+                <p>{bad(it.source) ? it.a : marked(it.a)}</p>
                 <div className="ba__foot">
-                  <SourceChips source={it.source} asOf={bad(it.source) ? null : it.asOf} />
-                  {'speechSynthesis' in window && !bad(it.source) && <button type="button" className="iconbtn" onClick={() => speak(it.a)} aria-label="Read answer aloud"><Volume2 size={16} aria-hidden="true" /></button>}
+                  <span className={`ba__src ${bad(it.source) ? 'is-warn' : ''}`}>{sourceLabel(it.source)}</span>
+                  {'speechSynthesis' in window && !bad(it.source) && <button type="button" className="ba__say" onClick={() => speak(it.a)} aria-label="Read answer aloud"><Volume2 size={15} aria-hidden="true" />Listen</button>}
                 </div>
               </div>
             ) : <div className="ba" aria-label="Krik is answering"><span className="typing" aria-hidden="true"><i /><i /><i /></span></div>}
