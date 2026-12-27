@@ -111,7 +111,7 @@ small { font-size: var(--t-meta); line-height: 16px; }
 .brand__mode--live { border-color: var(--c-live-bg); background: var(--c-live-bg); color: #fff; }
 
 .top { position: sticky; top: 0; z-index: var(--z-header); height: var(--h-header); display: flex; align-items: center; gap: var(--s-3); padding: 0 var(--side);
-  background: rgba(237, 240, 244, .96); border-bottom: 1px solid var(--c-divider); backdrop-filter: saturate(140%) blur(18px); -webkit-backdrop-filter: saturate(140%) blur(18px); }
+  background: var(--c-bg); border-bottom: 1px solid var(--c-divider); backdrop-filter: saturate(140%) blur(18px); -webkit-backdrop-filter: saturate(140%) blur(18px); }
 .top__title { display: none; font-size: var(--t-section); font-weight: 600; color: var(--c-text); }
 .top__search { display: none; }
 .top__end { margin-left: auto; display: flex; align-items: center; gap: 2px; }

@@ -12,7 +12,7 @@ import Chat from '../components/Chat.jsx';
 import FollowButton, { AlertsButton } from '../components/Follow.jsx';
 import ShareButton from '../components/Share.jsx';
 import Highlights, { useLiveHighlights } from '../components/Highlights.jsx';
-import { GroundTab } from '../components/ground.jsx';
+import { GroundTab, LiveGround } from '../components/ground.jsx';
 import { useCycleBalls } from '../hooks/useCycleBalls.js';
 
 // Three.js is large: it loads only when someone opens the 3D tab.
@@ -313,15 +313,21 @@ export default function Scorecard({ mode, v, m, detail, fresh, teamName, overTic
   const cur = innings[innings.length - 1];
   const last10 = mode === 'demo' ? (m?.balls || []).filter((b) => b.cycle === v.matchNo).slice(-10) : [];
   const feed = mode === 'demo' ? <Commentary balls={m.balls} summaries={m.summaries} teams={Object.fromEntries((m.match?.teams || []).map((t) => [t.code, t]))} height={560} /> : null;
-  const liveTab = v.state === 'live' ? (
+  const liveTab = v.state === 'live' ? (mode === 'demo' ? (
+    <div className="mc__live mc__live--ground">
+      <div className="mc__board"><BroadcastBoard v={v} inn={cur} lastBalls={last10} /></div>
+      <LiveGround balls={(m?.balls || []).filter((b) => b.cycle === v.matchNo)} innings={innings} cols={innCols} />
+      <RateRace innings={innings} maxOvers={maxOvers} target={v.target} colors={innCols} />
+    </div>
+  ) : (
     <div className="mc__live">
       <div className="mc__col">
         <BroadcastBoard v={v} inn={cur} lastBalls={last10} />
         <RateRace innings={innings} maxOvers={maxOvers} target={v.target} colors={innCols} />
       </div>
-      {feed ? <section className="panel panel--flush"><header className="panel__head"><div><h2>Commentary</h2><p>Newest first</p></div></header>{feed}</section> : infoTab}
+      {infoTab}
     </div>
-  ) : infoTab;
+  )) : infoTab;
 
   return (
     <div className="page page--mc">

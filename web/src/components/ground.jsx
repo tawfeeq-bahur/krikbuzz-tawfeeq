@@ -243,3 +243,27 @@ export function GroundTab({ balls, innings, cols = [] }) {
     </div>
   );
 }
+
+/** The live tab's ground: every scoring shot of this innings, the newest one flying as it happens. */
+export function LiveGround({ balls, innings, cols = [] }) {
+  const curInn = balls.length ? balls[balls.length - 1].innings : 1;
+  const mine = balls.filter((b) => b.innings === curInn);
+  const last = mine[mine.length - 1];
+  const color = cols[curInn - 1] || '#1F55D6';
+  const { shots, rows } = useMemo(() => ({
+    shots: mine.filter((b) => legal(b) && (b.runs > 0 || b.wicketKind === 'caught')).map((b) => ({ b, s: shotFor(b) })).filter((x) => x.s.angle !== null),
+    rows: runsByArea(mine),
+  }), [curInn, last?.seq, mine.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [zone, setZone] = useState(null);
+  const name = innings[curInn - 1]?.short || 'The batting side';
+  return (
+    <section className="panel lgr" aria-label="Live ground">
+      <header className="lgr__head">
+        <div><h2>Live ground</h2><p>Where {name} scored. Each new shot flies as it is played.</p></div>
+      </header>
+      <Suspense fallback={<div className="st3__stage st3__wait"><p>Loading the ground</p></div>}>
+        <ShotStage shots={shots} rows={rows} color={color} zone={zone} onZone={setZone} scope={`live|${curInn}`} fallback={<WagonWheel balls={shots.map((x) => x.b)} />} />
+      </Suspense>
+    </section>
+  );
+}

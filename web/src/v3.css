@@ -1204,3 +1204,21 @@
 .ba__say:hover { border-color: var(--c-gold); color: var(--c-gold); }
 .ba__say:focus-visible { outline: 2px solid var(--c-gold); outline-offset: 2px; }
 .ba.is-refusal { border-left-color: var(--c-warning); }
+
+/* Live tab: the 3D ground in place of the commentary feed */
+.lgr { display: flex; flex-direction: column; gap: 12px; padding: 20px; min-width: 0; }
+.lgr__head h2 { font-size: 20px; } .lgr__head p { color: var(--c-text-3); font-size: 14px; margin-top: 2px; }
+.lgr .st3__stage { height: clamp(320px, 48vh, 470px); margin: 0 -8px; }
+.lgr__ball { display: flex; align-items: flex-start; gap: 12px; padding-top: 12px; border-top: 1px solid var(--c-divider); }
+.lgr__ball p { font-size: 15px; line-height: 22px; min-width: 0; }
+.lgr__res { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--c-border); font-weight: 750; font-size: 15px; }
+.lgr__res.is-b { color: var(--c-gold); border-color: var(--c-gold); background: var(--c-gold-tint); }
+.lgr__res.is-w { color: #fff; background: var(--c-live); border-color: var(--c-live); }
+
+@media (max-width: 560px) { .lgr { padding: 16px; } .lgr .st3__stage { height: 300px; } }
+@media (min-width: 1100px) {
+  .mc__live--ground { grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); align-items: stretch; }
+  .mc__live--ground > .mc__board { grid-column: 1 / -1; }
+  .mc__live--ground > .lgr .st3__stage { flex: none; height: auto; min-height: 0; aspect-ratio: 16 / 10; }
+  .mc__live--ground > :last-child { height: 100%; }
+}
