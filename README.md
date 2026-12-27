@@ -13,89 +13,29 @@ Ball-by-ball scores, commentary, over-by-over predictions with a live leaderboar
 
 > The live site runs on Render's free plan. If nobody has opened it for a while, the first load can take up to a minute while the server wakes up.
 
-## Screenshots
-
-### Desktop
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/readme/desktop-home.jpg" alt="Home: featured matches slider and the match you follow" /><br/><b>Home</b>: featured matches and the match you follow</td>
-    <td width="50%"><img src="docs/screenshots/readme/desktop-match.jpg" alt="Match centre: live score, runs per over, win chance, commentary" /><br/><b>Match centre</b>: live score, runs per over, win chance, commentary</td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/readme/desktop-matches.jpg" alt="Matches: every game grouped by league" /><br/><b>Matches</b>: every game, grouped by league</td>
-    <td><img src="docs/screenshots/readme/desktop-predict.jpg" alt="Predict: call the runs in the next over" /><br/><b>Predict</b>: call the runs in each over</td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/readme/desktop-leaderboard.jpg" alt="Leaderboard: top three on a podium" /><br/><b>Leaderboard</b>: points from correct calls</td>
-    <td><img src="docs/screenshots/readme/desktop-standings.jpg" alt="Standings: league tables with recent form" /><br/><b>Standings</b>: league tables with recent form</td>
-  </tr>
-  <tr>
-    <td colspan="2"><img src="docs/screenshots/readme/desktop-tour.jpg" alt="Intro tour: the page dims and a card explains each part" /><br/><b>Intro tour</b>: first-time visitors get a one-minute walk through every part of the site (replay it from Settings)</td>
-  </tr>
-</table>
-
-### Phone
-
 <p align="center">
-  <img src="docs/screenshots/readme/phone-home.jpg" width="30%" alt="Phone: home" />
-  <img src="docs/screenshots/readme/phone-matches.jpg" width="30%" alt="Phone: matches" />
-  <img src="docs/screenshots/readme/phone-predict.jpg" width="30%" alt="Phone: predict" />
+  <img src="docs/readme/showcase.webp" width="100%" alt="Krikbuzz on a laptop and a phone: home, match centre, matches, predict, leaderboard, standings and the intro tour" />
 </p>
+<p align="center"><sub>Every screen on desktop and phone, playing on a loop. Full-size pictures are below.</sub></p>
 
----
+<details>
+  <summary><b>See every screen full size</b></summary>
+  <br/>
+  <table>
+    <tr><th>Screen</th><th>Desktop</th><th>Phone</th></tr>
+    <tr><td><b>Home</b></td><td><img src="docs/screenshots/readme/desktop-home.jpg" width="560" alt="Home on desktop" /></td><td><img src="docs/screenshots/readme/phone-home.jpg" width="180" alt="Home on a phone" /></td></tr>
+    <tr><td><b>Match centre</b></td><td><img src="docs/screenshots/readme/desktop-match.jpg" width="560" alt="Match centre on desktop" /></td><td><img src="docs/screenshots/readme/phone-match.jpg" width="180" alt="Match centre on a phone" /></td></tr>
+    <tr><td><b>Matches</b></td><td><img src="docs/screenshots/readme/desktop-matches.jpg" width="560" alt="Matches on desktop" /></td><td><img src="docs/screenshots/readme/phone-matches.jpg" width="180" alt="Matches on a phone" /></td></tr>
+    <tr><td><b>Predict</b></td><td><img src="docs/screenshots/readme/desktop-predict.jpg" width="560" alt="Predict on desktop" /></td><td><img src="docs/screenshots/readme/phone-predict.jpg" width="180" alt="Predict on a phone" /></td></tr>
+    <tr><td><b>Leaderboard</b></td><td><img src="docs/screenshots/readme/desktop-leaderboard.jpg" width="560" alt="Leaderboard on desktop" /></td><td><img src="docs/screenshots/readme/phone-leaderboard.jpg" width="180" alt="Leaderboard on a phone" /></td></tr>
+    <tr><td><b>Standings</b></td><td><img src="docs/screenshots/readme/desktop-standings.jpg" width="560" alt="Standings on desktop" /></td><td><img src="docs/screenshots/readme/phone-standings.jpg" width="180" alt="Standings on a phone" /></td></tr>
+    <tr><td><b>Intro tour</b></td><td><img src="docs/screenshots/readme/desktop-tour.jpg" width="560" alt="Intro tour on desktop" /></td><td><img src="docs/screenshots/readme/phone-tour.jpg" width="180" alt="Intro tour on a phone" /></td></tr>
+  </table>
+</details>
 
-## User experience
+## What a fan can do
 
-### Watching a live match
-
-```mermaid
-journey
-  title Fan watching a live match
-  section Arrive
-    Open site: 5: Fan
-    Intro tour: 4: Fan
-    Type a name: 5: Fan
-  section Watch
-    Live score: 5: Fan, Server
-    Commentary: 4: Fan, AI
-    Win chance: 4: Fan
-  section Lose signal
-    Offline banner: 3: Fan
-    Replay missed: 5: Fan, Server
-```
-
-### Predictions and the leaderboard
-
-```mermaid
-journey
-  title Calling the next over
-  section Predict
-    Open Predict: 5: Fan
-    Pick 0-5/6-10/11+: 5: Fan
-    Lock at ball 1: 3: Fan, Server
-  section Score
-    Points given: 5: Server
-    Leaderboard: 5: Fan, Server
-  section Play with friends
-    Make a league: 4: Fan
-    Friends join: 4: Fan, Friend
-```
-
-### Chat and Ask Krik
-
-```mermaid
-journey
-  title Talking about the match
-  section Fan chat
-    Send message: 5: Fan
-    Moderation: 4: Server, AI
-    Everyone sees it: 5: Fan, Friend
-  section Ask Krik
-    Ask a question: 5: Fan
-    Data-only answer: 5: AI
-    Off-topic declined: 3: Fan, AI
-```
+<p align="center"><img src="docs/readme/features.svg" width="100%" alt="Feature map: the match centre in the middle, with live score, predict, leaderboard, fan chat, Ask Krik, season stats, real matches, and alerts around it" /></p>
 
 ## Test logins
 
@@ -219,53 +159,7 @@ All JSON. Auth is `Authorization: Bearer <token>`.
 
 ## Architecture
 
-```mermaid
-flowchart TB
-  subgraph P["🖥️ Presentation layer (browser / installed PWA)"]
-    UI["⚛️ React 19 + Vite<br/>desktop sidebar, phone tabs"]
-    SW["📦 Service worker<br/>offline scorecard"]
-  end
-
-  subgraph E["🚪 Entry points (one Node 22 service on Render)"]
-    API["🔑 Express 5 REST /api<br/>JWT auth, roles, rate limits"]
-    HUB["🔌 WebSocket hub<br/>/ws?matchId=&since="]
-  end
-
-  subgraph M["🏏 Match engine"]
-    SIM["🎲 Ball simulator<br/>24 matches, leader lock"]
-    RED["🧮 Pure reducer<br/>applyDelivery()"]
-    BUS(("📣 pub/sub"))
-    AI["🤖 AI layer<br/>commentary, Ask Krik,<br/>moderation + grounding guard"]
-    RF["🌍 Real-cricket proxy<br/>quota guard + cache"]
-  end
-
-  subgraph D["🗄️ Data persistence"]
-    PG[("🐘 Postgres on Render<br/>SQLite locally")]
-    RD[("⚡ Redis, optional<br/>multi-instance fan-out")]
-  end
-
-  subgraph X["☁️ External services"]
-    LLM["Groq LLM"]
-    CD["CricketData.org"]
-    GG["Google sign-in, Web Push"]
-  end
-
-  UI -- "REST calls" --> API
-  UI -- "WebSocket, live events" --> HUB
-  SW -.- UI
-  API -- "accounts, picks, chat" --> PG
-  API -. "Ask / chat check" .-> AI
-  API --> RF
-  HUB -- "subscribes" --> BUS
-  SIM -- "2. publish" --> BUS
-  SIM --> RED
-  SIM -- "1. store ball + seq" --> PG
-  SIM -. "after the ball" .-> AI
-  BUS -.- RD
-  AI --> LLM
-  RF --> CD
-  API --> GG
-```
+<p align="center"><img src="docs/readme/architecture.svg" width="100%" alt="Layered architecture: fans, entry points (WebSocket hub, REST API), match engine (pub/sub, simulator, AI layer, real-cricket proxy), data (Redis, Postgres) and external services (Groq, CricketData.org)" /></p>
 
 - **One reducer, three uses.** `applyDelivery(state, outcome)` creates live balls, rebuilds state after a restart (replay of the stored balls), and builds the fact sheet the AI is allowed to see. The scoreboard can't drift from the data.
 - **Seq is the contract.** Balls are written to the database *before* they are published. `seq` never resets (a new match cycle keeps counting), so `since` always means "after this exact ball".
@@ -274,27 +168,60 @@ flowchart TB
 
 ### One ball, from simulator to screen
 
+<p align="center"><img src="docs/readme/life-of-a-ball.svg" width="100%" alt="Life of one ball: bowled, scored, stored first, broadcast, commentary, over settled; and the reconnect path with since" /></p>
+
+### Data model
+
 ```mermaid
-sequenceDiagram
-  autonumber
-  participant S as 🏏 Simulator
-  participant DB as 🐘 Database
-  participant B as 📣 Bus
-  participant H as 🔌 WS hub
-  participant F as 📱 Fan
-  participant AI as 🤖 AI
-  S->>DB: insert ball (seq 1042)
-  S->>B: publish ball
-  B->>H: ball
-  H->>F: type "ball": new score
-  S-->>AI: write a line for ball 1042
-  AI-->>H: commentary (checked by the grounding guard)
-  H->>F: type "commentary"
-  Note over F,H: Fan loses signal, reconnects with since=1040
-  F->>H: /ws?matchId=demo&since=1040
-  H->>F: balls 1041, 1042 in order, then "synced"
-  H->>F: live balls again
+erDiagram
+  USERS ||--o{ PREDICTIONS : makes
+  USERS ||--o{ CHAT_MESSAGES : writes
+  USERS ||--o{ LEAGUE_MEMBERS : joins
+  LEAGUES ||--o{ LEAGUE_MEMBERS : has
+  USERS ||--o{ REAL_PICKS : picks
+  MATCHES ||--o{ BALLS : "bowled in"
+  MATCHES ||--o{ PREDICTIONS : "for an over of"
+  MATCHES ||--o{ CHAT_MESSAGES : "talked about in"
+  MATCHES ||--o{ SUMMARIES : "innings summary"
+  MATCHES ||--o{ RESULTS : "finished games"
+  USERS {
+    bigint id PK
+    text email UK
+    text name
+    text role "fan or admin"
+  }
+  MATCHES {
+    text id PK
+    text team_a
+    text team_b
+    text config
+  }
+  BALLS {
+    text match_id PK
+    bigint seq PK "never resets"
+    int innings
+    int over_no
+    text data
+  }
+  PREDICTIONS {
+    bigint id PK
+    bigint user_id FK
+    int over_no
+    text bucket "0-5, 6-10, 11+"
+    int points
+  }
+  CHAT_MESSAGES {
+    bigint id PK
+    bigint user_id FK
+    text text
+  }
+  LEAGUES {
+    text code PK
+    text name
+    bigint owner_id FK
+  }
 ```
+
 
 ### Project layout
 
