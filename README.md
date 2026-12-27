@@ -45,6 +45,58 @@ Ball-by-ball scores, commentary, over-by-over predictions with a live leaderboar
 
 ---
 
+## User experience
+
+### Watching a live match
+
+```mermaid
+journey
+  title Fan watching a live match
+  section Arrive
+    Open site: 5: Fan
+    Intro tour: 4: Fan
+    Type a name: 5: Fan
+  section Watch
+    Live score: 5: Fan, Server
+    Commentary: 4: Fan, AI
+    Win chance: 4: Fan
+  section Lose signal
+    Offline banner: 3: Fan
+    Replay missed: 5: Fan, Server
+```
+
+### Predictions and the leaderboard
+
+```mermaid
+journey
+  title Calling the next over
+  section Predict
+    Open Predict: 5: Fan
+    Pick 0-5/6-10/11+: 5: Fan
+    Lock at ball 1: 3: Fan, Server
+  section Score
+    Points given: 5: Server
+    Leaderboard: 5: Fan, Server
+  section Play with friends
+    Make a league: 4: Fan
+    Friends join: 4: Fan, Friend
+```
+
+### Chat and Ask Krik
+
+```mermaid
+journey
+  title Talking about the match
+  section Fan chat
+    Send message: 5: Fan
+    Moderation: 4: Server, AI
+    Everyone sees it: 5: Fan, Friend
+  section Ask Krik
+    Ask a question: 5: Fan
+    Data-only answer: 5: AI
+    Off-topic declined: 3: Fan, AI
+```
+
 ## Test logins
 
 | Who | How |
@@ -168,28 +220,81 @@ All JSON. Auth is `Authorization: Bearer <token>`.
 ## Architecture
 
 ```mermaid
-flowchart LR
-  subgraph Clients
-    A[Mobile / desktop PWA]
+flowchart TB
+  subgraph P["🖥️ Presentation layer (browser / installed PWA)"]
+    UI["⚛️ React 19 + Vite<br/>desktop sidebar, phone tabs"]
+    SW["📦 Service worker<br/>offline scorecard"]
   end
-  A -- REST /api --> LB[Load balancer]
-  A -- WebSocket /ws?since= --> LB
-  LB --> I1[Instance 1<br/>API + WS hub]
-  LB --> I2[Instance 2<br/>API + WS hub]
-  I1 -. leader lock .-> SIM((Ball simulator))
-  SIM -- insert ball seq --> DB[(Postgres / SQLite)]
-  SIM -- publish --> R[(Redis pub/sub)]
-  R --> I1
-  R --> I2
-  I1 & I2 --> DB
-  SIM -. async, never blocks .-> AI[LLM: commentary,<br/>summaries]
-  I1 & I2 -. Ask / moderation .-> AI
+
+  subgraph E["🚪 Entry points (one Node 22 service on Render)"]
+    API["🔑 Express 5 REST /api<br/>JWT auth, roles, rate limits"]
+    HUB["🔌 WebSocket hub<br/>/ws?matchId=&since="]
+  end
+
+  subgraph M["🏏 Match engine"]
+    SIM["🎲 Ball simulator<br/>24 matches, leader lock"]
+    RED["🧮 Pure reducer<br/>applyDelivery()"]
+    BUS(("📣 pub/sub"))
+    AI["🤖 AI layer<br/>commentary, Ask Krik,<br/>moderation + grounding guard"]
+    RF["🌍 Real-cricket proxy<br/>quota guard + cache"]
+  end
+
+  subgraph D["🗄️ Data persistence"]
+    PG[("🐘 Postgres on Render<br/>SQLite locally")]
+    RD[("⚡ Redis, optional<br/>multi-instance fan-out")]
+  end
+
+  subgraph X["☁️ External services"]
+    LLM["Groq LLM"]
+    CD["CricketData.org"]
+    GG["Google sign-in, Web Push"]
+  end
+
+  UI -- "REST calls" --> API
+  UI -- "WebSocket, live events" --> HUB
+  SW -.- UI
+  API -- "accounts, picks, chat" --> PG
+  API -. "Ask / chat check" .-> AI
+  API --> RF
+  HUB -- "subscribes" --> BUS
+  SIM -- "2. publish" --> BUS
+  SIM --> RED
+  SIM -- "1. store ball + seq" --> PG
+  SIM -. "after the ball" .-> AI
+  BUS -.- RD
+  AI --> LLM
+  RF --> CD
+  API --> GG
 ```
 
 - **One reducer, three uses.** `applyDelivery(state, outcome)` creates live balls, rebuilds state after a restart (replay of the stored balls), and builds the fact sheet the AI is allowed to see. The scoreboard can't drift from the data.
-- **Seq is the contract.** Balls are written to the database *before* they are published. `seq` never resets — a new match cycle keeps counting — so `since` always means "after this exact ball".
+- **Seq is the contract.** Balls are written to the database *before* they are published. `seq` never resets (a new match cycle keeps counting), so `since` always means "after this exact ball".
 - **Followers are exact.** Instances that don't run the simulator apply the same balls from pub/sub to their own copy of the state (and resync from storage on any gap), so predictions and Ask behave the same on every instance.
-- **Storage:** SQLite (`node:sqlite`, WAL) by default, Postgres via `DATABASE_URL`; the same SQL runs on both (`server/src/db.js`). Tables: users, matches, balls, predictions, chat_messages, summaries, push_subscriptions, kv.
+- **Storage:** SQLite (`node:sqlite`, WAL) by default, Postgres via `DATABASE_URL`; the same SQL runs on both (`server/src/db.js`). Full table list in [ARCHITECTURE.md](ARCHITECTURE.md#data-model).
+
+### One ball, from simulator to screen
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant S as 🏏 Simulator
+  participant DB as 🐘 Database
+  participant B as 📣 Bus
+  participant H as 🔌 WS hub
+  participant F as 📱 Fan
+  participant AI as 🤖 AI
+  S->>DB: insert ball (seq 1042)
+  S->>B: publish ball
+  B->>H: ball
+  H->>F: type "ball": new score
+  S-->>AI: write a line for ball 1042
+  AI-->>H: commentary (checked by the grounding guard)
+  H->>F: type "commentary"
+  Note over F,H: Fan loses signal, reconnects with since=1040
+  F->>H: /ws?matchId=demo&since=1040
+  H->>F: balls 1041, 1042 in order, then "synced"
+  H->>F: live balls again
+```
 
 ### Project layout
 

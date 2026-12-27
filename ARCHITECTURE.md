@@ -7,41 +7,76 @@ Live: https://krikbuzz-tawfeeq.onrender.com
 ## Diagram
 
 ```mermaid
-flowchart LR
-  subgraph Browser["Browser / installed PWA"]
-    UI[React 19 app]
-    SW[Service worker<br/>offline shell + scorecard]
+flowchart TB
+  subgraph P["🖥️ Presentation layer (browser / installed PWA)"]
+    UI["⚛️ React 19 + Vite<br/>desktop sidebar, phone tabs"]
+    SW["📦 Service worker<br/>offline scorecard"]
   end
 
-  subgraph Node["Node 22 service"]
-    API[Express 5<br/>/api]
-    HUB[WebSocket hub<br/>/ws?matchId=&since=]
-    SIM[Ball simulator<br/>leader only]
-    REAL[Real-cricket proxy<br/>quota guard + cache]
-    AI[AI: commentary, Ask Krik,<br/>moderation, summaries]
-    BUS((pub/sub bus))
+  subgraph E["🚪 Entry points (one Node 22 service on Render)"]
+    API["🔑 Express 5 REST /api<br/>JWT auth, roles, rate limits"]
+    HUB["🔌 WebSocket hub<br/>/ws?matchId=&since="]
   end
 
-  DB[(Postgres on Render<br/>SQLite locally)]
-  R[(Redis, optional)]
-  LLM[[Groq / any OpenAI-compatible LLM]]
-  CD[[CricketData.org]]
+  subgraph M["🏏 Match engine"]
+    SIM["🎲 Ball simulator<br/>24 matches, leader lock"]
+    RED["🧮 Pure reducer<br/>applyDelivery()"]
+    BUS(("📣 pub/sub"))
+    AI["🤖 AI layer<br/>commentary, Ask Krik,<br/>moderation + grounding guard"]
+    RF["🌍 Real-cricket proxy<br/>quota guard + cache"]
+  end
 
-  UI -- REST --> API
-  UI <-- WebSocket --> HUB
-  SIM -- 1. store ball with seq --> DB
-  SIM -- 2. publish --> BUS
-  BUS --> HUB
-  BUS <-. multi-instance .-> R
-  API --> DB
-  SIM -. after the ball, never blocks it .-> AI
-  API -. Ask / moderation .-> AI
+  subgraph D["🗄️ Data persistence"]
+    PG[("🐘 Postgres on Render<br/>SQLite locally")]
+    RD[("⚡ Redis, optional<br/>multi-instance fan-out")]
+  end
+
+  subgraph X["☁️ External services"]
+    LLM["Groq LLM"]
+    CD["CricketData.org"]
+    GG["Google sign-in, Web Push"]
+  end
+
+  UI -- "REST calls" --> API
+  UI -- "WebSocket, live events" --> HUB
+  SW -.- UI
+  API -- "accounts, picks, chat" --> PG
+  API -. "Ask / chat check" .-> AI
+  API --> RF
+  HUB -- "subscribes" --> BUS
+  SIM -- "2. publish" --> BUS
+  SIM --> RED
+  SIM -- "1. store ball + seq" --> PG
+  SIM -. "after the ball" .-> AI
+  BUS -.- RD
   AI --> LLM
-  REAL --> CD
-  API --> REAL
+  RF --> CD
+  API --> GG
 ```
 
 ### How one ball travels
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant S as 🏏 Simulator
+  participant DB as 🐘 Database
+  participant B as 📣 Bus
+  participant H as 🔌 WS hub
+  participant F as 📱 Fan
+  participant AI as 🤖 AI
+  S->>DB: insert ball (seq 1042)
+  S->>B: publish ball
+  B->>H: ball
+  H->>F: type "ball": new score
+  S-->>AI: write a line for ball 1042
+  AI-->>H: commentary (checked by the grounding guard)
+  H->>F: type "commentary"
+  Note over F,H: Fan loses signal, reconnects with since=1040
+  F->>H: /ws?matchId=demo&since=1040
+  H->>F: balls 1041, 1042 in order, then "synced"
+  H->>F: live balls again
+```
 
 1. The simulator leader picks a weighted outcome and runs it through the pure reducer `applyDelivery(state, outcome)` in `server/src/engine/cricket.js`.
 2. The ball is written to the `balls` table with the next `seq` **before** it is sent anywhere.
