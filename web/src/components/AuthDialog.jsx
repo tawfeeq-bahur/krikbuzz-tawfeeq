@@ -7,6 +7,9 @@ import GoogleButton from './GoogleButton.jsx';
 import { Link } from '../router.jsx';
 import { Logo, useToast } from './ui.jsx';
 
+// Shared with the assignment reviewers so they can try the admin controls.
+const REVIEW_ADMIN = { email: 'admin@krikbuzz.com', password: 'Krikbuzz-Admin' };
+
 export default function AuthDialog() {
   const { dialog, closeAuth, openAuth, login, signup, google, user, verify, resendCode } = useAuth();
   const cfg = useConfig(!!dialog);
@@ -80,6 +83,11 @@ export default function AuthDialog() {
     try { await resendCode(); setSent('code'); } catch (err) { setError({ field: null, text: err.message }); } finally { setBusy(false); }
   }
 
+  async function asAdmin() {
+    setBusy(true); setError({ field: null, text: '' });
+    try { await login(REVIEW_ADMIN.email, REVIEW_ADMIN.password); toast('Signed in as admin. The simulator controls are on the match page.', 'ok'); closeAuth(); } catch (err) { setError({ field: null, text: err.message }); } finally { setBusy(false); }
+  }
+
   async function onGoogle(credential) {
     setBusy(true); setError({ field: null, text: '' });
     try { const u = await google(credential); toast(`Signed in as ${u.name.split(' ')[0]}`, 'ok'); closeAuth(); } catch (err) { setError({ field: null, text: err.message }); } finally { setBusy(false); }
@@ -147,6 +155,12 @@ export default function AuthDialog() {
               {busy && <Loader2 size={16} className="spin" aria-hidden="true" />}{forgot ? 'Send the link' : isSignup ? 'Create account' : 'Sign in'}
             </button>
           </form>}
+          {dialog === 'login' && !sent && (
+            <div className="revadm">
+              <p><b>Reviewing Krikbuzz?</b> Admin login: <span className="num">{REVIEW_ADMIN.email}</span> / <span className="num">{REVIEW_ADMIN.password}</span>. It adds the simulator controls: pause, speed and force a six or a wicket.</p>
+              <button type="button" className="btn btn--secondary btn--block" onClick={asAdmin} disabled={busy}>Sign in as admin</button>
+            </div>
+          )}
           <p className="auth__foot">
             {forgot ? <button type="button" className="tbtn" onClick={() => openAuth('login')}>Back to sign in</button> : <Link to="/privacy" onClick={closeAuth}>What we keep about you</Link>}
           </p>

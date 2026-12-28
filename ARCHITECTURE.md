@@ -2,7 +2,7 @@
 
 Krikbuzz Live is one Node.js service that serves the REST API, the WebSocket hub, the ball simulator, the real-cricket proxy and the built React app. In production it runs on Render (free web service) with Postgres. Locally and in tests it uses SQLite. Redis is optional and only needed to run more than one instance.
 
-Live: https://krikbuzz-tawfeeq.onrender.com
+Live: https://krikbuzz-tawfeeq-sq2t.onrender.com
 
 ## Diagram
 

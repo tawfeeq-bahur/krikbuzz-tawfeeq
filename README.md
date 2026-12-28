@@ -7,11 +7,11 @@
 **A real-time cricket match centre that fans keep open through a whole match.**
 Ball-by-ball scores, commentary, over-by-over predictions with a live leaderboard, friends leagues, fan chat and Ask Krik, on desktop and phone.
 
-**[Open the live site](https://krikbuzz-tawfeeq.onrender.com)** · [Setup guide](docs/SETUP.md) · [Architecture](ARCHITECTURE.md) · [API](#api) · [Tests](#tests) · [AI usage log](#ai-usage-log)
+**[Open the live site](https://krikbuzz-tawfeeq-sq2t.onrender.com)** · [Setup guide](docs/SETUP.md) · [Architecture](ARCHITECTURE.md) · [API](#api) · [Tests](#tests) · [AI usage log](#ai-usage-log)
 
 </div>
 
-> **The Render link is paused right now.** The free hosting hours for December ran out on 28 December 2026, so Render suspended the service. It comes back on its own on 1 January 2027. Until then, every screen is shown below, and the [Setup guide](docs/SETUP.md) runs the whole app on your machine with `npm install` and `npm run dev`.
+> The live site runs on Render's free plan. If nobody has opened it for a while, the first load can take up to a minute while the server wakes up.
 
 <p align="center">
   <img src="docs/readme/showcase.webp" width="100%" alt="Krikbuzz on a laptop and a phone: home, match centre, matches, predict, leaderboard, standings and the intro tour" />
@@ -43,7 +43,7 @@ Ball-by-ball scores, commentary, over-by-over predictions with a live leaderboar
 |---|---|
 | Fan, no account | Open the site, choose **Simulator**, type any name. You can watch, predict, chat and use Ask Krik straight away |
 | Fan with an account | **Sign in → Create account** with any email and a password of 8+ characters, or **Continue with Google**. The live site does not send an email check |
-| Admin (local run) | `admin@krikbuzz.live` / `change-me-please` from [.env.example](.env.example). Production refuses these published values, so the live admin uses its own `ADMIN_EMAIL` / `ADMIN_PASSWORD` set on Render |
+| Admin | On the live site: `admin@krikbuzz.com` / `Krikbuzz-Admin`, or press **Sign in as admin** in the sign-in window. It adds the simulator controls. Running locally: `admin@krikbuzz.live` / `change-me-please` from [.env.example](.env.example) |
 
 ## Feature status
 

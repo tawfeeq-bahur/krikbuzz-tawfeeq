@@ -16,7 +16,7 @@ jobs:
       - name: Ping the live server
         # To ping another address: Repository -> Settings -> Secrets and variables -> Actions -> Variables -> SITE_URL
         env:
-          SITE_URL: ${{ vars.SITE_URL || 'https://krikbuzz-tawfeeq.onrender.com' }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://krikbuzz-tawfeeq-sq2t.onrender.com' }}
         run: |
           for i in 1 2 3; do
             code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "${SITE_URL%/}/api/health") || true
