@@ -1,12 +1,9 @@
-# Backup keep-awake for Render's free plan, which sleeps after 15 minutes without traffic.
-# The server already pings itself every 10 minutes (server/src/index.js); this outside ping
-# also wakes it if it ever does fall asleep (after a restart, say). GitHub may run a
-# scheduled job a few minutes late, which is why the self-ping stays as the main one.
+# Wakes the live server on demand (Actions -> keepalive -> Run workflow).
+# The 14-minute schedule is off: keeping a free Render service awake all month uses up the
+# workspace's free hours and suspends every free service until the next month.
 name: keepalive
 
 on:
-  schedule:
-    - cron: '*/14 * * * *'
   workflow_dispatch:
 
 permissions: {}

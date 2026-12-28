@@ -68,7 +68,7 @@ Only the last few games of each simulated fixture keep their balls; `results` an
 | SQLite locally, Postgres in production, same SQL | Tests run with no setup; production survives restarts | Only portable SQL; no Postgres-only features |
 | Simulated matches with real team names, made-up players | There is always a live game for graders and the 50-client test | Not real ball-by-ball data; real matches come from CricketData.org at 15-minute freshness |
 | Redis only when scaling out | Free plan needs no Redis; two instances + failover are still tested with `docker-compose.yml` | With one instance, a restart drops sockets until clients reconnect (they replay from `since`) |
-| Free Render plan + a GitHub Actions ping every 14 minutes | No cost, stays awake | First request after a long idle can be slow if the ping misses |
+| Free Render plan, sleeps when idle | No cost | First request after an idle spell takes up to a minute; keeping it awake all month uses up the free hours and suspends the service |
 
 ## What breaks first at scale
 

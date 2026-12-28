@@ -17,9 +17,9 @@ kb.server.listen(cfg.port, () => {
 // Keep-awake for Render's free plan: it sleeps after 15 minutes with no inbound traffic,
 // which would pause the always-live demo match. The app pings its own public URL (that
 // goes out through Render's edge and back in, so it counts as traffic) every
-// KEEPALIVE_MIN minutes. Render sets RENDER_EXTERNAL_URL automatically. KEEPALIVE_MIN=0 turns it off.
+// KEEPALIVE_MIN minutes (off by default). Render sets RENDER_EXTERNAL_URL automatically.
 const publicUrl = process.env.KEEPALIVE_URL || process.env.RENDER_EXTERNAL_URL || '';
-const keepMin = Number(process.env.KEEPALIVE_MIN ?? 10);
+const keepMin = Number(process.env.KEEPALIVE_MIN ?? 0); // off unless set: an always-awake free service uses up the month's free hours
 if (publicUrl && keepMin > 0) {
   const ping = () => fetch(`${publicUrl.replace(/\/$/, '')}/api/health`, { signal: AbortSignal.timeout(15_000) })
     .then((r) => log.debug(`[keepalive] ${r.status}`))

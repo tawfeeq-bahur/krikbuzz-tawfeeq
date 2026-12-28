@@ -11,7 +11,7 @@ Ball-by-ball scores, commentary, over-by-over predictions with a live leaderboar
 
 </div>
 
-> The live site runs on Render's free plan. If nobody has opened it for a while, the first load can take up to a minute while the server wakes up.
+> **The Render link is paused right now.** The free hosting hours for December ran out on 28 December 2026, so Render suspended the service. It comes back on its own on 1 January 2027. Until then, every screen is shown below, and the [Setup guide](docs/SETUP.md) runs the whole app on your machine with `npm install` and `npm run dev`.
 
 <p align="center">
   <img src="docs/readme/showcase.webp" width="100%" alt="Krikbuzz on a laptop and a phone: home, match centre, matches, predict, leaderboard, standings and the intro tour" />
@@ -285,7 +285,7 @@ Every change was run locally and checked with the test suite (`npm test`), the 5
 
 ## Deploying
 
-**Render (one click, free tier):** Dashboard → New → **Blueprint** → select this repo. [`render.yaml`](render.yaml) creates the web service. Set `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` and any optional keys when prompted. [`docs/SETUP.md`](docs/SETUP.md) walks through the database, Google sign-in and reset emails. Free web services sleep after 15 minutes without inbound traffic; the server pings its own public URL (`RENDER_EXTERNAL_URL`, set by Render) every `KEEPALIVE_MIN` (10) minutes, so the demo match stays live without any outside monitor. One always-on service uses ~744 of the 750 free instance-hours a month. If it ever does sleep, simulated matches start again on wake-up; accounts, points and chat are in the database.
+**Render (one click, free tier):** Dashboard → New → **Blueprint** → select this repo. [`render.yaml`](render.yaml) creates the web service. Set `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` and any optional keys when prompted. [`docs/SETUP.md`](docs/SETUP.md) walks through the database, Google sign-in and reset emails. Free web services sleep after 15 minutes without inbound traffic. The server can ping its own public URL to stay awake (`KEEPALIVE_MIN=10`), but it is off by default: an always-on service uses ~744 of the 750 free instance-hours a month, and those hours are shared by every free service in the workspace, so running out suspends them all until the next month. If it ever does sleep, simulated matches start again on wake-up; accounts, points and chat are in the database.
 
 **Database: Supabase** (Render's own free Postgres expires after 30 days): create a project at supabase.com → **Connect** → copy the **Session pooler** URI (IPv4-reachable from Render) and set it as `DATABASE_URL`. Tables are created automatically on first boot.
 
