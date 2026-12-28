@@ -3,7 +3,7 @@
 # Deploy: Render dashboard -> New -> Blueprint -> pick this repo.
 services:
   - type: web
-    name: krikbuzz-output
+    name: krikbuzz-tawfeeq
     runtime: node
     plan: free
     buildCommand: npm ci && npm run build
